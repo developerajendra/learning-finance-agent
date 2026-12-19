@@ -10,6 +10,7 @@ import { useMoney, fmtDate } from '@/shared/hooks/useMoney';
 import { isRetirementInvestment } from '@/shared/hooks/usePortfolioTotals';
 import { getCurrentInvestmentValue } from '@/shared/utils/investmentValue';
 import { Loader } from '@/shared/components/Loader';
+import { EpfPlanner } from './EpfPlanner';
 import { ProvidentFundEditForm } from './ProvidentFundEditForm';
 import { ClassHeader } from './ClassPages';
 import { BarsPanel, DonutPanel, SERIES_COLORS } from './ClassCharts';
@@ -136,7 +137,7 @@ function RetirementAccountsTable({ accounts, mode, setMode }: { accounts: Invest
     <Panel flush className="overflow-hidden">
       <div className="px-6 pb-4 pt-[22px]">
         <h2 className="text-[19px]">Other retirement accounts</h2>
-        <p className="mt-1 text-[13px] text-muted">NPS, PF and other balances added by hand from your statements · closed accounts are not counted · tap a row to edit</p>
+        <p className="mt-1 text-[13px] text-muted">NPS, PF and other balances added by hand from your statements · closed accounts are not counted · tap a row for details</p>
         {accounts.length > 0 && (
           <div className="mt-3">
             <DraftTabs {...draftView} />
@@ -244,6 +245,7 @@ function RetirementAccountsTable({ accounts, mode, setMode }: { accounts: Invest
 
 export function ProvidentFundDetailView() {
   const queryClient = useQueryClient();
+  const [selected, select] = useState<string | null>(null);
   const [editingAccount, setEditingAccount] = useState<PPFAccount | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const { M } = useMoney();
@@ -314,18 +316,20 @@ export function ProvidentFundDetailView() {
   }
 
   const totalAccounts = accounts.length;
+  const planner = <EpfPlanner accounts={accounts} selected={selected} select={select} />;
 
   return (
     <>
+      {planner}
       <Panel flush className="overflow-hidden">
         <div className="px-6 pb-4 pt-[22px]">
           <h2 className="text-[19px]">Provident fund</h2>
-          <p className="mt-1 text-[13px] text-muted">{totalAccounts} accounts from EPFO passbooks · tap a row to edit</p>
+          <p className="mt-1 text-[13px] text-muted">{totalAccounts} accounts from EPFO passbooks · tap a row for projections and settings</p>
         </div>
         <DataTable<PPFAccount>
           rows={accounts}
           rowKey={(a) => a.id}
-          onRowClick={setEditingAccount}
+          onRowClick={account => select(account.id)}
           defaultSort={{ key: 'total', dir: 'desc' }}
           columns={[
             {

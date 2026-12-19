@@ -13,9 +13,11 @@ interface MutualFundsResponse {
   isAuthenticated: boolean;
   message?: string;
   error?: string;
+  fromCache: boolean;
 }
 
 export function MutualFundsDashboard() {
+  const [refreshError, setRefreshError] = useState<string>();
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isConnecting, setIsConnecting] = useState(false);
   const router = useRouter();
@@ -27,7 +29,11 @@ export function MutualFundsDashboard() {
     queryFn: async () => {
       const response = await fetch("/api/zerodha/mutual-funds");
       if (!response.ok) throw new Error("Failed to fetch mutual funds");
-      return response.json();
+      const result: MutualFundsResponse = await response.json();
+      if (result.isAuthenticated && !result.fromCache) {
+        await queryClient.invalidateQueries({ queryKey: ["portfolio-snapshot"] });
+      }
+      return result;
     },
     refetchOnWindowFocus: false,
   });
@@ -65,11 +71,13 @@ export function MutualFundsDashboard() {
       // Fetch with refresh=true to sync from API
       const response = await fetch("/api/zerodha/mutual-funds?refresh=true");
       if (!response.ok) throw new Error("Failed to refresh mutual funds");
-      // Invalidate and refetch to update the cache
-      await queryClient.invalidateQueries({ queryKey: ["zerodha-mutual-funds"] });
-      await refetch();
-    } catch (error) {
-      console.error("Error refreshing mutual funds:", error);
+      const result: MutualFundsResponse = await response.json();
+      queryClient.setQueryData(["zerodha-mutual-funds"], result);
+      queryClient.setQueryData(["mutualFunds"], result);
+      await queryClient.invalidateQueries({ queryKey: ["portfolio-snapshot"] });
+      setRefreshError(undefined);
+    } catch {
+      setRefreshError("Refresh failed. Showing previously loaded holdings.");
     } finally {
       setIsRefreshing(false);
     }
@@ -91,6 +99,7 @@ export function MutualFundsDashboard() {
       title="Mutual funds"
       isAuthenticated={isAuthenticated}
       message={data?.message}
+      refreshError={refreshError || data?.error}
       isConnecting={isConnecting}
       isRefreshing={isRefreshing}
       onConnect={handleConnect}

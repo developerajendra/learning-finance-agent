@@ -13,6 +13,7 @@ export function HoldingsPanel<T>({
   title,
   isAuthenticated,
   message,
+  refreshError,
   isConnecting,
   isRefreshing,
   onConnect,
@@ -27,6 +28,7 @@ export function HoldingsPanel<T>({
   title: string;
   isAuthenticated: boolean;
   message?: string;
+  refreshError?: string;
   isConnecting: boolean;
   isRefreshing: boolean;
   onConnect: () => void;
@@ -47,7 +49,9 @@ export function HoldingsPanel<T>({
         <div>
           <h2 className="text-[19px]">{title}</h2>
           <div className="mt-1">
-            {isAuthenticated ? (
+            {refreshError ? (
+              <span role="alert" className="text-sm text-warn">{refreshError}</span>
+            ) : isAuthenticated ? (
               <StatusDot tone="gain">Connected to Zerodha</StatusDot>
             ) : (
               <StatusDot tone="warn">{message || 'Not connected to Zerodha · showing cached data'}</StatusDot>

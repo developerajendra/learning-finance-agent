@@ -11,6 +11,14 @@ import { BarsPanel, DonutPanel, toSlices } from './ClassCharts';
 
 const latest = (dates: (string | undefined | null)[]) => dates.filter(Boolean).sort().pop() ?? null;
 
+const savedAt = (rows: { lastUpdated?: string }[]) => {
+  const date = latest(rows.map(row => row.lastUpdated));
+  if (!date || !Number.isFinite(Date.parse(date))) return rows.length ? 'Unknown' : 'No saved holdings';
+  return new Date(date).toLocaleString('en-IN', {
+    day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata',
+  }) + ' IST';
+};
+
 /**
  * Asset-class page header: crumbs Portfolio › class, hero value, metadata chips
  * and a freshness note — all computed from the shared portfolio snapshot.
@@ -106,7 +114,12 @@ export function ClassHeader({ classKey, actions, crumbs }: { classKey: AssetClas
         { label: 'Unrealised', value: `${t.unrealised >= 0 ? '▲' : '▼'} ${S(t.unrealised)}`, tone: t.unrealised >= 0 ? 'gain' : 'loss' },
         { label: 'Share of assets', value: pct(c.share) },
       ];
-      note = 'Prices from Zerodha · cached between syncs';
+      note = t.isLoading ? 'Loading holdings…' : t.isError ? 'Holdings unavailable' : (
+        <span className="flex flex-wrap gap-x-4 gap-y-1" title="When holdings were saved in this app. Quote and NAV dates may differ.">
+          <span>Stocks last updated · {savedAt(t.stocks)}</span>
+          <span>Mutual funds last updated · {savedAt(t.funds)}</span>
+        </span>
+      );
       break;
     }
   }

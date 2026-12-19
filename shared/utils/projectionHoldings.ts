@@ -18,7 +18,7 @@ export interface Exposure {
 
 export function projectionHoldings(t: ReturnType<typeof usePortfolioTotals>, directory: FundDirectory, today: Date) {
   const rows: Exposure[] = [
-    { key: 'pf', type: 'epf', amount: t.totalPPF, fixed: true },
+    // EPFO passbooks use their monthly ledgers. Only manual retirement investments use generic rates.
     { key: 'stocks', type: 'stocks', amount: t.totalStocks, fixed: false },
   ];
   for (const b of t.cashAccounts) {

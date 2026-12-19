@@ -1,4 +1,5 @@
-import { defaults } from '@/shared/schemas/projections';
+import { defaultPlan, epfGrowth, epfScenarios } from '@/shared/utils/epfPlan';
+import { defaults, scenarios } from '@/shared/schemas/projections';
 import { expect, it } from 'vitest';
 import { horizons, projectWealth, type ProjectionInput } from '@/shared/utils/netWorthProjection';
 import type { Investment, Loan } from '@/shared/types';
@@ -110,5 +111,29 @@ it('keeps all scenarios additive across real and nominal split views with renewa
         if (months === 12 && !real) expect(liquid.values.stocks).toBeCloseTo(1000 * (1 + defaults.rates[scenario].debtFunds / 100));
       }
     }
+  }
+});
+
+it('uses the same passbook growth once in net worth and fixed assets, keeping pension flat', () => {
+  const now = '2026-01';
+  const active = { id: 'active', depositEmployeeShare: 300, depositEmployerShare: 100, pensionContribution: 100,
+    withdrawEmployeeShare: 0, withdrawEmployerShare: 0, grandTotal: 500, extractedAt: '2025-12-01' };
+  const stopped = { ...active, id: 'stopped' };
+  const excluded = { ...active, id: 'excluded' };
+  const plan = { ...defaultPlan(active, now), status: 'active' as const, employee: 200, employer: 100, pension: 50 };
+  const interestOnly = { ...plan, status: 'stopped' as const };
+  const growth = epfGrowth([active, stopped, excluded], { active: plan, stopped: interestOnly,
+    excluded: { ...plan, status: 'excluded' } }, now, 240);
+  const a = epfScenarios(active, plan, now, 240);
+  const b = epfScenarios(stopped, interestOnly, now, 240);
+  for (const scenario of scenarios) for (const months of [0, ...Object.values(horizons)]) {
+    const gain = a[scenario][months].total - a[scenario][0].total + b[scenario][months].total - b[scenario][0].total;
+    const baseline = { ...input, scenario, balances: { ...input.balances, pf: 1500 } };
+    const portfolio = { ...baseline, epfGrowth: growth };
+    expect(projectWealth(portfolio, months).netWorth - projectWealth(baseline, months).netWorth).toBeCloseTo(gain);
+    expect(projectWealth({ ...portfolio, view: 'locked' }, months).values.pf).toBeCloseTo(1500 + gain);
+    expect(projectWealth({ ...portfolio, view: 'liquid', balances: { ...input.balances, pf: 0 } }, months).values.pf).toBe(0);
+    const real = projectWealth({ ...portfolio, preferences: { ...input.preferences, real: true, inflation: 5 } }, months);
+    expect(real.values.pf).toBeCloseTo((1500 + gain) / 1.05 ** (months / 12));
   }
 });

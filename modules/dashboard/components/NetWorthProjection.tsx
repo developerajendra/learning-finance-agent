@@ -1,8 +1,12 @@
 'use client';
 
 import Link from 'next/link';
+import { useNetWorthHistory } from '@/shared/hooks/useNetWorthHistory';
+import { valueOf } from '@/shared/utils/netWorthHistory';
+import { useEpfPlans } from '@/shared/hooks/useEpfPlans';
+import { epfGrowth, monthKey } from '@/shared/utils/epfPlan';
 import { useState } from 'react';
-import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { ProjectionChart, ProjectionRange } from '@/shared/components/ProjectionChart';
 import type { NwView } from '@/shared/utils/netWorthHistory';
 import { Panel, Segmented, Skeleton } from '@/shared/components/ui';
 import { fmtDate, useMoney } from '@/shared/hooks/useMoney';
@@ -21,8 +25,12 @@ export function NetWorthProjection({ portfolio: t, review, view, onChange }: Pro
   const [range, setRange] = useState<Horizon>('1Y');
   const [scenario, setScenario] = useState<Scenario>('Expected');
   const settings = useProjectionSettings();
+  const { observations } = useNetWorthHistory();
   const { prefs } = settings;
-  if (t.isLoading || settings.loading) return <Panel><Skeleton className="h-72 w-full" /></Panel>;
+  const hasPassbooks = view !== 'liquid' && t.ppfAccounts.length > 0;
+  const plans = useEpfPlans(hasPassbooks);
+  if (hasPassbooks && plans.isError) return <Panel>Cannot load EPF plans. <button className="text-accent-700" onClick={() => plans.refetch()}>Retry</button></Panel>;
+  if (t.isLoading || settings.loading || (hasPassbooks && !plans.data)) return <Panel><Skeleton className="h-72 w-full" /></Panel>;
   if (settings.error) return <Panel>Cannot load your projection settings. <button className="text-accent-700" onClick={() => settings.retry()}>Retry</button></Panel>;
   if (t.isError) return <Panel>Portfolio unavailable. Refresh to retry the projection.</Panel>;
 
@@ -33,9 +41,23 @@ export function NetWorthProjection({ portfolio: t, review, view, onChange }: Pro
   ])) as Record<AssetClassKey, number>;
   const today = new Date();
   const holdings = projectionHoldings(t, t.fundDirectory ?? {}, today);
-  const input = { view, today, balances, deposits: t.fixedDeposits, loans: t.activeLoans,
-    payables: t.totalPayables, preferences: prefs, ...holdings };
   const months = horizons[range];
+  const growth = hasPassbooks ? epfGrowth(t.ppfAccounts, plans.data ?? {}, monthKey(today), months) : undefined;
+  const input = { epfGrowth: growth, view, today, balances, deposits: t.fixedDeposits, loans: t.activeLoans,
+    payables: t.totalPayables, preferences: prefs, ...holdings };
+  const estimates: Record<string, number> = {};
+  const history: Record<string, number> = {};
+  for (const observation of observations) {
+    const amount = valueOf(observation, view);
+    if (amount == null) continue;
+    const estimated = observation.estimated || (view !== 'all' && observation.estimatedSplit);
+    (estimated ? estimates : history)[observation.key] = amount;
+  }
+  const forecast = () => {
+    const expected = { ...input, preferences: { ...prefs, real: false }, scenario: 'Expected' as const,
+      epfGrowth: hasPassbooks ? epfGrowth(t.ppfAccounts, plans.data ?? {}, monthKey(today), 240) : undefined };
+    return Array.from({ length: 241 }, (_, i) => projectWealth(expected, i).netWorth);
+  };
   const steps = Math.min(24, months);
   const points = Array.from({ length: steps + 1 }, (_, i) => {
     const offset = Math.round(i * months / steps);
@@ -47,9 +69,6 @@ export function NetWorthProjection({ portfolio: t, review, view, onChange }: Pro
   const end = points[steps];
   const delta = end.netWorth - now.netWorth;
   const unclassified = holdings.rows.some(r => r.fundId && (prefs.fundTypes[r.fundId] ?? r.type) === 'other');
-  const ticks = months >= 36
-    ? [0, Math.round(months / 36) * 12, Math.round(months / 18) * 12, months]
-    : [0, Math.round(months / 3), Math.round(2 * months / 3), months];
   const rows: { key: AssetClassKey | 'debt'; label: string; current: number; future: number }[] = t.classes.map(c => ({ key: c.key, label: c.label, current: balances[c.key], future: end.values[c.key] }))
     .filter(r => Math.max(Math.abs(r.current), Math.abs(r.future)) >= 0.5)
     .sort((a, b) => b.current - a.current);
@@ -61,12 +80,7 @@ export function NetWorthProjection({ portfolio: t, review, view, onChange }: Pro
         <h2 className="text-[19px] font-semibold">{view === 'all' ? 'Net Worth Projection' : view === 'liquid' ? 'Liquid Asset Projection' : 'Fixed Asset Projection'}</h2>
         <Segmented<NwView> ariaLabel="Projection type" className="seg-sm" value={view} onChange={onChange}
           options={[{ value: 'all', label: 'Net Worth' }, { value: 'liquid', label: 'Liquid' }, { value: 'locked', label: 'Fixed' }]} />
-        <div role="group" aria-label="Projection horizon" className="flex flex-wrap gap-1 rounded-xl bg-tile p-1">
-          {(Object.keys(horizons) as Horizon[]).map(h => (
-            <button type="button" aria-pressed={range === h} key={h} onClick={() => setRange(h)}
-              className={`rounded-lg px-2.5 py-1.5 text-xs font-medium hover:text-accent-700 ${range === h ? 'bg-panel text-accent-700 shadow-sm' : 'text-muted'}`}>{h}</button>
-          ))}
-        </div>
+        <ProjectionRange range={range} setRange={setRange} />
       </div>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
         <Segmented<Scenario> ariaLabel="Growth scenario" className="seg-sm" options={scenarios} value={scenario} onChange={setScenario} />
@@ -83,38 +97,7 @@ export function NetWorthProjection({ portfolio: t, review, view, onChange }: Pro
           <div className="mt-1 text-[13px] text-muted">
             <span className={delta > 0.5 ? 'text-gain' : delta < -0.5 ? 'text-loss' : ''}>{S(delta, { compact: true })}</span> from {C(now.netWorth)} today
           </div>
-          <div className="mt-4 h-[202px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={points} margin={{ top: 8, right: 25, bottom: 0, left: 0 }}>
-                <CartesianGrid vertical={false} stroke="var(--color-divider)" strokeDasharray="3 5" />
-                <XAxis dataKey="months" type="number" domain={[0, months]} ticks={ticks}
-                  tickFormatter={m => !m ? 'Today' : m % 12 ? `${m}M` : `${m / 12}Y`}
-                  axisLine={false} tickLine={false} tick={{ fill: 'var(--color-neutral-600)', fontSize: 11 }} />
-                <YAxis width={70} tickCount={4} domain={['auto', 'auto']} tickFormatter={C}
-                  axisLine={false} tickLine={false} tick={{ fill: 'var(--color-neutral-600)', fontSize: 11 }} />
-                <Tooltip content={({ active, payload }) => {
-                  const p = payload?.[0]?.payload as typeof now | undefined;
-                  if (!active || !p) return null;
-                  return <div className="rounded-xl border border-divider bg-panel p-3 text-xs shadow-md">
-                    <strong>{fmtDate(p.date)}</strong>
-                    {view === 'all' && <><div className="mt-1">Assets {M(p.assets)}</div><div>Debt {M(p.debt)}</div></>}
-                    {scenarios.map(name => <div key={name} className={name === scenario ? 'mt-1 font-semibold' : 'mt-1 text-muted'}>{name} {M(p[name])}</div>)}
-                  </div>;
-                }} />
-                {scenarios.filter(name => name !== scenario).map(name => (
-                  <Line key={name} dataKey={name} type="linear" stroke="var(--color-neutral-600)" strokeOpacity={0.55}
-                    strokeDasharray={name === 'Conservative' ? '2 3' : '6 4'} dot={false} activeDot={false} isAnimationActive={false} />
-                ))}
-                <Line dataKey={scenario} type="linear" stroke="var(--color-accent)" strokeWidth={2.5}
-                  dot={false} activeDot={{ r: 4 }} isAnimationActive={false} />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-          <div className="mt-1 grid grid-cols-3 gap-1 text-xs tabular-nums">
-            {scenarios.map(name => <div key={name} className={name === scenario ? 'font-semibold text-accent-700' : 'text-muted'}>
-              {name}<span className="mt-1 block">{C(end[name])}</span>
-            </div>)}
-          </div>
+          <ProjectionChart points={points} scenario={scenario} comparison={{ scope: view, actual: { key: monthKey(today), amount: now.netWorth }, history, estimates, forecast, disabled: settings.dirty, inflation: prefs.real ? prefs.inflation : 0 }} />
         </div>
         <div className="min-w-0 overflow-x-auto">
           <table className="w-full text-right text-[13px] tabular-nums">
@@ -140,6 +123,11 @@ export function NetWorthProjection({ portfolio: t, review, view, onChange }: Pro
               <th className="py-2 text-left">{label}</th><td>{C(now.netWorth)}</td><td>{C(end.netWorth)}</td><td>{S(delta, { compact: true })}</td>
             </tr></tfoot>
           </table>
+          {growth && <p className="mt-2 text-xs text-muted">
+            <Link href="/portfolio/provident-fund" className="font-medium text-accent-700">EPF projection ↗</Link>
+            {' · '}{S(growth[scenario][months], { compact: true })} in new contributions and interest before inflation, included in Retirement.
+            {' '}Opening balances stay as recorded. Pension and excluded accounts receive no growth.
+          </p>}
           {end.payouts > 0 && <p className="mt-1 text-xs text-muted">{prefs.real ? 'Maturing deposits move to liquid cash.' : `${C(end.payouts)} moves from deposits to liquid cash at maturity.`}</p>}
         </div>
       </div>

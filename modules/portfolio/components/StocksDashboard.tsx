@@ -13,9 +13,11 @@ interface StocksResponse {
   isAuthenticated: boolean;
   message?: string;
   error?: string;
+  fromCache: boolean;
 }
 
 export function StocksDashboard() {
+  const [refreshError, setRefreshError] = useState<string>();
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isConnecting, setIsConnecting] = useState(false);
   const router = useRouter();
@@ -27,7 +29,11 @@ export function StocksDashboard() {
     queryFn: async () => {
       const response = await fetch("/api/zerodha/stocks");
       if (!response.ok) throw new Error("Failed to fetch stocks");
-      return response.json();
+      const result: StocksResponse = await response.json();
+      if (result.isAuthenticated && !result.fromCache) {
+        await queryClient.invalidateQueries({ queryKey: ["portfolio-snapshot"] });
+      }
+      return result;
     },
     refetchOnWindowFocus: false,
   });
@@ -65,11 +71,13 @@ export function StocksDashboard() {
       // Fetch with refresh=true to sync from API
       const response = await fetch("/api/zerodha/stocks?refresh=true");
       if (!response.ok) throw new Error("Failed to refresh stocks");
-      // Invalidate and refetch to update the cache
-      await queryClient.invalidateQueries({ queryKey: ["zerodha-stocks"] });
-      await refetch();
-    } catch (error) {
-      console.error("Error refreshing stocks:", error);
+      const result: StocksResponse = await response.json();
+      queryClient.setQueryData(["zerodha-stocks"], result);
+      queryClient.setQueryData(["stocks"], result);
+      await queryClient.invalidateQueries({ queryKey: ["portfolio-snapshot"] });
+      setRefreshError(undefined);
+    } catch {
+      setRefreshError("Refresh failed. Showing previously loaded holdings.");
     } finally {
       setIsRefreshing(false);
     }
@@ -91,6 +99,7 @@ export function StocksDashboard() {
       title="Stocks"
       isAuthenticated={isAuthenticated}
       message={data?.message}
+      refreshError={refreshError || data?.error}
       isConnecting={isConnecting}
       isRefreshing={isRefreshing}
       onConnect={handleConnect}

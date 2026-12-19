@@ -101,7 +101,7 @@ export function ProjectionEditor({ prefs, scenario, exposures, update, save, dis
                 }} />)}
             </div>
           </details>}
-          <p className="text-xs leading-relaxed text-muted">Savings enter liquid cash at month-end after expenses and EMIs. Savings increase each year. Loans follow the recorded EMI and rate. FDs follow recorded terms until maturity, then earn the savings rate unless renewed. Dated receivables already include agreed interest. No taxes or new purchases are assumed.</p>
+          <p className="text-xs leading-relaxed text-muted">Savings enter liquid cash at month-end after expenses and EMIs. Exclude payroll EPF from savings. Passbooks use employer plans. The EPF rate here applies to manual accounts. Savings increase each year. Loans follow the recorded EMI and rate. FDs follow recorded terms until maturity, then earn the savings rate unless renewed. Dated receivables already include agreed interest. No taxes or new purchases are assumed.</p>
           <div className="flex flex-wrap items-center gap-4 text-[13px]">
             <button type="submit" disabled={!dirty} className="rounded-lg bg-accent-700 px-4 py-2 font-semibold text-white disabled:opacity-50">{saving ? 'Saving…' : 'Save assumptions'}</button>
             <button type="button" disabled={!dirty} onClick={discard} className="text-accent-700 disabled:text-muted">Discard changes</button>

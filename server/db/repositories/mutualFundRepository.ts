@@ -9,6 +9,7 @@ type MFRow = typeof mutualFunds.$inferSelect;
 
 function toAppModel(row: MFRow): ZerodhaMutualFund {
   return {
+    lastUpdated: row.lastUpdated ?? undefined,
     tradingsymbol: row.tradingsymbol,
     fund_name: row.fundName,
     folio: row.folio,

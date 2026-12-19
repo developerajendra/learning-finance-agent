@@ -21,6 +21,7 @@ export type ProjectionInput = {
   scenario: Scenario;
   rows: Exposure[];
   annualInterest: number;
+  epfGrowth?: Record<Scenario, number[]>;
 };
 
 export function projectWealth(input: ProjectionInput, months: number) {
@@ -30,6 +31,7 @@ export function projectWealth(input: ProjectionInput, months: number) {
   const values = { ...balances };
   const rates = prefs.rates[scenario];
   const years = months / 12;
+  if (view !== 'liquid' && input.epfGrowth) values.pf += input.epfGrowth[scenario][months];
   values.property *= factor(rates.property, years);
   for (const row of rows) {
     if (!months || (view !== 'all' && row.fixed !== (view === 'locked'))) continue;

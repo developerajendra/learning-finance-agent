@@ -9,6 +9,7 @@ type StockRow = typeof stocks.$inferSelect;
 
 function toAppModel(row: StockRow): ZerodhaStock {
   return {
+    lastUpdated: row.lastUpdated ?? undefined,
     tradingsymbol: row.tradingsymbol,
     exchange: row.exchange,
     instrument_token: row.instrumentToken,

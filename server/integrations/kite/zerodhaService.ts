@@ -140,11 +140,6 @@ export async function fetchStocks(accessToken: string, userId?: string): Promise
     return stocks;
   } catch (error: any) {
     console.error("Error fetching stocks from Zerodha:", error);
-    // If API fails, return empty array (don't use mock data in production)
-    if (process.env.NODE_ENV === "development") {
-      console.warn("Using mock data due to API error");
-      return getMockStocks();
-    }
     throw error;
   }
 }
@@ -190,11 +185,6 @@ export async function fetchMutualFunds(accessToken: string, userId?: string): Pr
     return mutualFunds;
   } catch (error: any) {
     console.error("Error fetching mutual funds from Zerodha:", error);
-    // If API fails, return empty array (don't use mock data in production)
-    if (process.env.NODE_ENV === "development") {
-      console.warn("Using mock data due to API error");
-      return getMockMutualFunds();
-    }
     throw error;
   }
 }
@@ -226,65 +216,3 @@ export async function fetchPortfolio(accessToken: string): Promise<ZerodhaPortfo
     totalPnlPercentage,
   };
 }
-
-// Mock data for development/testing
-export function getMockStocks(): ZerodhaStock[] {
-  return [
-    {
-      tradingsymbol: "RELIANCE",
-      exchange: "NSE",
-      instrument_token: "738561",
-      quantity: 10,
-      average_price: 2450.50,
-      last_price: 2520.75,
-      pnl: 702.50,
-      pnl_percentage: 2.87,
-    },
-    {
-      tradingsymbol: "TCS",
-      exchange: "NSE",
-      instrument_token: "408065",
-      quantity: 5,
-      average_price: 3450.00,
-      last_price: 3520.25,
-      pnl: 351.25,
-      pnl_percentage: 2.04,
-    },
-    {
-      tradingsymbol: "INFY",
-      exchange: "NSE",
-      instrument_token: "408065",
-      quantity: 8,
-      average_price: 1520.50,
-      last_price: 1480.25,
-      pnl: -322.00,
-      pnl_percentage: -2.65,
-    },
-  ];
-}
-
-export function getMockMutualFunds(): ZerodhaMutualFund[] {
-  return [
-    {
-      tradingsymbol: "HDFC_EQ_OPP",
-      fund_name: "HDFC Equity Opportunities Fund",
-      folio: "FOL123456",
-      quantity: 1000.50,
-      average_price: 45.25,
-      last_price: 48.75,
-      pnl: 3500.00,
-      pnl_percentage: 7.73,
-    },
-    {
-      tradingsymbol: "SBI_BLUECHIP",
-      fund_name: "SBI Bluechip Fund",
-      folio: "FOL789012",
-      quantity: 500.25,
-      average_price: 52.00,
-      last_price: 54.50,
-      pnl: 1250.00,
-      pnl_percentage: 4.81,
-    },
-  ];
-}
-

@@ -274,6 +274,7 @@ export interface ArchiveGrowthMetrics {
 // ─── Broker holdings (Zerodha Kite) ─────────────────────────────────
 
 export interface ZerodhaStock {
+  lastUpdated?: string;
   tradingsymbol: string;
   exchange: string;
   instrument_token: string;
@@ -285,6 +286,7 @@ export interface ZerodhaStock {
 }
 
 export interface ZerodhaMutualFund {
+  lastUpdated?: string;
   tradingsymbol: string;
   fund_name: string;
   folio: string;
