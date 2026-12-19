@@ -14,13 +14,26 @@ import * as mutualFundRepo from "@/server/db/repositories/mutualFundRepository";
 import * as ppfAccountRepo from "@/server/db/repositories/ppfAccountRepository";
 import * as loanSnapshotRepo from "@/server/db/repositories/loanSnapshotRepository";
 import { getInvestmentValueAtDate } from "@/shared/utils/investmentValue";
-import { isSettledReceivable } from "@/shared/utils/receivables";
+import { isSettledReceivable, personalLedgerOutstanding } from "@/shared/utils/receivables";
 import { effectiveLoanStart, loanClosedAt, loanOutstandingAt } from "@/shared/utils/loanSchedule";
 import { isLockedInvestment, SNAPSHOT_CALC_VERSION } from "@/shared/utils/liquidity";
 import type { BankBalance, FinancialSnapshot } from "@/shared/types";
 
 /** A snapshot calculated this long after its period ended reflects later values for undated records. */
 const ESTIMATE_AFTER_DAYS = 7;
+
+function personalLedgerExpected(bb: BankBalance, endDate: Date) {
+  const principal = personalLedgerOutstanding(bb);
+  if (!bb.interestRate || !bb.issueDate) return principal;
+  const issueDate = new Date(bb.issueDate);
+  const dueDate = bb.dueDate ? new Date(bb.dueDate) : endDate;
+  const daysDiff = Math.max(
+    0,
+    Math.floor((dueDate.getTime() - issueDate.getTime()) / (1000 * 60 * 60 * 24))
+  );
+  const years = daysDiff / 365;
+  return principal * (1 + (bb.interestRate / 100) * Math.min(years, 10));
+}
 
 export async function calculateSnapshotAsOfDate(
   userId: string,
@@ -99,7 +112,11 @@ export async function calculateSnapshotAsOfDate(
   );
 
   const nonReceivableBalances = bankBalances.filter(
-    (bb: BankBalance) => bb.isPublished && !bb.tags?.includes("receivable") && bb.status !== "closed"
+    (bb: BankBalance) =>
+      bb.isPublished &&
+      !bb.tags?.includes("receivable") &&
+      !bb.tags?.includes("payable") &&
+      bb.status !== "closed"
   );
   const totalBankBalances = nonReceivableBalances.reduce(
     (sum, bb) => sum + (bb.balance || 0),
@@ -110,22 +127,13 @@ export async function calculateSnapshotAsOfDate(
     (bb: BankBalance) => bb.isPublished && bb.tags?.includes("receivable")
   );
   const totalReceivables = receivableBalances.reduce(
-    (sum, bb: BankBalance) => {
-      if (bb.interestRate && bb.issueDate) {
-        const principal = bb.balance || 0;
-        const issueDate = new Date(bb.issueDate);
-        const dueDate = bb.dueDate ? new Date(bb.dueDate) : monthEnd;
-        const daysDiff = Math.max(
-          0,
-          Math.floor((dueDate.getTime() - issueDate.getTime()) / (1000 * 60 * 60 * 24))
-        );
-        const years = daysDiff / 365;
-        return sum + principal * (1 + (bb.interestRate / 100) * Math.min(years, 10));
-      }
-      return sum + (bb.balance || 0);
-    },
+    (sum, bb: BankBalance) => sum + personalLedgerExpected(bb, monthEnd),
     0
   );
+
+  const totalPayables = bankBalances
+    .filter((bb: BankBalance) => bb.isPublished && bb.tags?.includes("payable"))
+    .reduce((sum, bb) => sum + personalLedgerExpected(bb, monthEnd), 0);
 
   const totalStocks =
     allStocks?.reduce(
@@ -206,7 +214,7 @@ export async function calculateSnapshotAsOfDate(
     totalMutualFunds +
     liquidAssetsFromBankBalances;
 
-  const netWorth = totalFixedAssets + totalLiquidAssets - totalLoans;
+  const netWorth = totalFixedAssets + totalLiquidAssets - totalLoans - totalPayables;
 
   const refMonth = month ?? 12;
   const lastDay = new Date(year, refMonth, 0).getDate();
@@ -273,6 +281,7 @@ export async function calculateSnapshotAsOfDate(
     totalProperties,
     totalBankBalances,
     totalReceivables,
+    totalPayables,
     totalStocks,
     totalMutualFunds,
     totalPPF,
@@ -300,10 +309,10 @@ export function validateSnapshot(snapshot: FinancialSnapshot): {
   const tolerance = 0.01;
 
   const assetsSum = snapshot.totalFixedAssets + snapshot.totalLiquidAssets;
-  const expectedNetWorth = assetsSum - snapshot.totalLoans;
+  const expectedNetWorth = assetsSum - snapshot.totalLoans - (snapshot.totalPayables || 0);
   if (Math.abs(snapshot.netWorth - expectedNetWorth) > tolerance) {
     errors.push(
-      `Net worth mismatch: ${snapshot.netWorth} vs expected ${expectedNetWorth} (assets ${assetsSum} - loans ${snapshot.totalLoans})`
+      `Net worth mismatch: ${snapshot.netWorth} vs expected ${expectedNetWorth} (assets ${assetsSum} - loans ${snapshot.totalLoans} - payables ${snapshot.totalPayables || 0})`
     );
   }
 

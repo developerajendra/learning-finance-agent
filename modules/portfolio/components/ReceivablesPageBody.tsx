@@ -6,16 +6,16 @@ import { Button, PageHeader } from '@/shared/components/ui';
 import { PortfolioGrid } from './PortfolioGrid';
 import { ReceivablesSummary } from './ReceivablesSummary';
 
-/** Receivables page: header with "Add receivable", summary and charts, and the receivables table. */
+/** Personal Ledger page: header, summary and charts, and the ledger table. */
 export function ReceivablesPageBody() {
   const [addRequest, setAddRequest] = useState(0);
   return (
     <>
       <PageHeader
-        crumbs={[{ label: 'Portfolio', href: '/portfolio' }, { label: 'Receivables' }]}
-        title="Receivables"
-        meta="Track money owed to you"
-        actions={<Button icon={Plus} onClick={() => setAddRequest((n) => n + 1)}>Add receivable</Button>}
+        crumbs={[{ label: 'Portfolio', href: '/portfolio' }, { label: 'Personal Ledger' }]}
+        title="Personal Ledger"
+        meta="Track money owed to you and money you owe"
+        actions={<Button icon={Plus} onClick={() => setAddRequest((n) => n + 1)}>Add entry</Button>}
       />
       <ReceivablesSummary />
       <PortfolioGrid lockedTab="receivables" addRequest={addRequest} />

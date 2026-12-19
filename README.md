@@ -82,8 +82,20 @@ The application follows a modular, feature-based architecture where each major f
 
 MIT
 
-##db sync
+## Database sync
 
+Apply production migrations:
+
+```bash
 env -u TURSO_DATABASE_URL -u TURSO_AUTH_TOKEN node --env-file=.env.production.local ./node_modules/drizzle-kit/bin.cjs migrate
+npm run db:preflight
+```
 
-npm run db:preflight       
+Replace the local database with a verified copy of production:
+
+```bash
+npm run db:sync-prod-to-local
+```
+
+The sync reads credentials from `.env.production.local`, backs up the existing local
+database, and verifies every table's row count before replacing it.

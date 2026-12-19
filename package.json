@@ -14,6 +14,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:preflight": "node scripts/db-preflight.mjs",
+    "db:sync-prod-to-local": "node scripts/sync-prod-to-local.mjs",
     "db:studio": "drizzle-kit studio",
     "db:assign-owner": "npx tsx scripts/assign-data-owner-email.ts",
     "test": "vitest run"

@@ -42,8 +42,10 @@ export function BankBalancesDetailView() {
     );
   }
 
-  // Filter out receivables - they should only appear in the receivables page
-  const accounts = bankBalances.filter((balance) => !balance.tags?.includes('receivable'));
+  // Personal-ledger entries have their own page
+  const accounts = bankBalances.filter(
+    (balance) => !balance.tags?.includes('receivable') && !balance.tags?.includes('payable')
+  );
   // Charts follow net worth: published, not closed accounts only
   const published = accounts.filter((b) => b.isPublished && b.status !== 'closed');
   const byBank = toSlices(published.map((b) => ({ name: b.bankName, value: b.balance })));

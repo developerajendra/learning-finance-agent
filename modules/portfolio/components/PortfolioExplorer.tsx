@@ -68,12 +68,22 @@ function useHoldings(): Holding[] {
       const v = p.currentValue || p.purchasePrice || 0;
       rows.push({ id: `pr-${p.id}`, name: p.name, sub: [titleCase(p.type), p.location].filter(Boolean).join(' · '), cls: 'property', invested: p.purchasePrice || v, value: v });
     }
-    for (const r of t.receivables) {
+    for (const r of [...t.receivables, ...t.payables]) {
       const { total, principal } = receivableExpected(r);
-      rows.push({ id: `rc-${r.id}`, name: r.bankName, sub: r.dueDate ? `Lent · due ${fmtDate(r.dueDate)}` : 'Lent · no due date', cls: 'recv', invested: principal, value: total });
+      const payable = !!r.tags?.includes('payable');
+      rows.push({
+        id: `rc-${r.id}`,
+        name: r.bankName,
+        sub: r.dueDate
+          ? `${payable ? 'Owed' : 'Lent'} · due ${fmtDate(r.dueDate)}`
+          : `${payable ? 'Owed' : 'Lent'} · no due date`,
+        cls: 'recv',
+        invested: principal,
+        value: payable ? -total : total,
+      });
     }
     return rows;
-  }, [t.cashAccounts, t.stocks, t.funds, t.investments, t.retirementInvestments, t.ppfAccounts, t.properties, t.receivables]);
+  }, [t.cashAccounts, t.stocks, t.funds, t.investments, t.retirementInvestments, t.ppfAccounts, t.properties, t.receivables, t.payables]);
 }
 
 /**

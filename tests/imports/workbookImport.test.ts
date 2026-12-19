@@ -22,11 +22,11 @@ function sampleWorkbook() {
     ["Nepal FD", "fd", "", 625000, "NPR", "", "active", serial("2022-01-01"), serial("2034-01-01"), 3125000, "5x in 12 years", "", ""],
     ["PPF Account", "ppf", "liquid", 1400000, "INR", 7.5, "active", serial("2026-01-07"), "", 0, "", "", ""],
   ]);
-  add("Bank Balances & Receivables", [
+  add("Bank Balances & Personal Ledger", [
     ["Bank Name", "Account Number", "Account Type", "Balance (₹)", "Currency", "Interest Rate (%)", "Status", "Last Updated", "Issue Date", "Due Date", "Description", "Tags"],
     ["Nepal Account", "", "savings", 31250, "NPR", "", "active", serial("2022-01-01"), "", "", "", ""],
     ["Icici", "", "savings", 150000, "INR", "", "active", serial("2026-01-09"), "", "", "", ""],
-    ["─── Receivables ───", "", "", "", "", "", "", "", "", "", "", ""],
+    ["─── Personal Ledger ───", "", "", "", "", "", "", "", "", "", "", ""],
     ["Himal", "", "other", 625000, "NPR", 12, "active", serial("2026-01-09"), serial("2025-09-06"), serial("2026-09-06"), "", "receivable"],
   ]);
   add("Loans", [

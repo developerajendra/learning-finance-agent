@@ -14,22 +14,25 @@ import { Loader } from '@/shared/components/Loader';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { convertFromINR } from '@/shared/utils/currency';
 import { getCurrentInvestmentValue, getMaturityAmount } from '@/shared/utils/investmentValue';
+import { personalLedgerOutstanding } from '@/shared/utils/receivables';
 
 type PortfolioItem = Investment | Loan | Property | BankBalance;
+const isPersonalLedgerItem = (item: any) =>
+  !!item.tags?.includes('receivable') || !!item.tags?.includes('payable');
 type ItemType = 'investment' | 'loan' | 'property' | 'bank-balance' | 'receivables';
-type ViewMode = 'draft' | 'published' | 'matured'; // matured only applies to investments
+type ViewMode = 'draft' | 'published' | 'matured' | 'archive'; // matured only applies to investments
 
 /** Tabs shown read-only here; their add / edit / delete lives on the asset-class page. */
 const READ_ONLY_TABS: Partial<Record<ItemType, { href: string; label: string }>> = {
   'bank-balance': { href: '/portfolio/bank-balances', label: 'Cash & bank' },
   property: { href: '/portfolio/properties', label: 'Properties' },
   loan: { href: '/portfolio/loans', label: 'Loans' },
-  receivables: { href: '/portfolio/receivables', label: 'Receivables' },
+  receivables: { href: '/portfolio/personal-ledger', label: 'Personal Ledger' },
 };
 
 interface PortfolioGridProps {
   defaultTab?: ItemType;
-  /** Show only this tab, fully editable (e.g. the Receivables page); hides the tab bar and its add button */
+  /** Show only this tab, fully editable (e.g. the Personal Ledger page); hides the tab bar and its add button */
   lockedTab?: ItemType;
   /** Bumped by the page header's add button to open the add form for the locked tab */
   addRequest?: number;
@@ -44,6 +47,7 @@ export function PortfolioGrid({ defaultTab = 'investment', lockedTab, addRequest
   const [draftCount, setDraftCount] = useState<number>(0);
   const [publishedCount, setPublishedCount] = useState<number>(0);
   const [maturedCount, setMaturedCount] = useState<number>(0);
+  const [archiveCount, setArchiveCount] = useState<number>(0);
   const [tabCounts, setTabCounts] = useState<Record<ItemType, number>>({
     investment: 0,
     loan: 0,
@@ -157,7 +161,7 @@ export function PortfolioGrid({ defaultTab = 'investment', lockedTab, addRequest
     loan: 'Loans',
     property: 'Properties',
     'bank-balance': 'Cash & bank',
-    receivables: 'Receivables',
+    receivables: 'Personal Ledger',
   };
 
   // Helper function to handle tab switching with auto-publish logic
@@ -206,16 +210,19 @@ export function PortfolioGrid({ defaultTab = 'investment', lockedTab, addRequest
 
               let draftCount = 0;
               let publishedCount = 0;
+              let archiveCount = 0;
 
               if (draftResponse.ok) {
                 const draftData = await draftResponse.json();
                 const draftArray = Array.isArray(draftData) ? draftData : draftData.data || [];
-                // Filter receivables: only count items with 'receivable' tag
+                // Personal Ledger includes receivable and payable entries
                 if (tab === 'receivables') {
-                  draftCount = draftArray.filter((item: any) => item.tags?.includes('receivable')).length;
+                  const receivables = draftArray.filter(isPersonalLedgerItem);
+                  draftCount = receivables.filter((item: any) => item.status !== 'closed' && !item.paidDate).length;
+                  archiveCount += receivables.filter((item: any) => item.status === 'closed' || item.paidDate).length;
                 } else if (tab === 'bank-balance') {
-                  // Bank balance: exclude items with 'receivable' tag
-                  draftCount = draftArray.filter((item: any) => !item.tags?.includes('receivable')).length;
+                  // Bank balance: exclude personal-ledger entries
+                  draftCount = draftArray.filter((item: any) => !isPersonalLedgerItem(item)).length;
                 } else {
                   draftCount = draftArray.length;
                 }
@@ -225,12 +232,14 @@ export function PortfolioGrid({ defaultTab = 'investment', lockedTab, addRequest
               if (publishedResponse.ok) {
                 const publishedData = await publishedResponse.json();
                 const publishedArray = Array.isArray(publishedData) ? publishedData : publishedData.data || [];
-                // Filter receivables: only count items with 'receivable' tag
+                // Personal Ledger includes receivable and payable entries
                 if (tab === 'receivables') {
-                  publishedCount = publishedArray.filter((item: any) => item.tags?.includes('receivable')).length;
+                  const receivables = publishedArray.filter(isPersonalLedgerItem);
+                  publishedCount = receivables.filter((item: any) => item.status !== 'closed' && !item.paidDate).length;
+                  archiveCount += receivables.filter((item: any) => item.status === 'closed' || item.paidDate).length;
                 } else if (tab === 'bank-balance') {
-                  // Bank balance: exclude items with 'receivable' tag
-                  publishedCount = publishedArray.filter((item: any) => !item.tags?.includes('receivable')).length;
+                  // Bank balance: exclude personal-ledger entries
+                  publishedCount = publishedArray.filter((item: any) => !isPersonalLedgerItem(item)).length;
                 } else {
                   publishedCount = publishedArray.length;
                 }
@@ -242,10 +251,10 @@ export function PortfolioGrid({ defaultTab = 'investment', lockedTab, addRequest
                 }
               }
 
-              return { tab, count: draftCount + publishedCount, draftCount, publishedCount, maturedCount };
+              return { tab, count: draftCount + publishedCount, draftCount, publishedCount, maturedCount, archiveCount };
             } catch (error) {
               console.error(`Error fetching counts for ${tab}:`, error);
-              return { tab, count: 0, draftCount: 0, publishedCount: 0, maturedCount: 0 };
+              return { tab, count: 0, draftCount: 0, publishedCount: 0, maturedCount: 0, archiveCount: 0 };
             }
           })
         );
@@ -269,6 +278,7 @@ export function PortfolioGrid({ defaultTab = 'investment', lockedTab, addRequest
         if (currentTabData) {
           setDraftCount(currentTabData.draftCount);
           setPublishedCount(currentTabData.publishedCount);
+          setArchiveCount(currentTabData.archiveCount);
           if ('maturedCount' in currentTabData) {
             setMaturedCount((currentTabData as { maturedCount?: number }).maturedCount ?? 0);
           }
@@ -305,7 +315,9 @@ export function PortfolioGrid({ defaultTab = 'investment', lockedTab, addRequest
       
       // Add isPublished filter; for investments+matured use view=matured
       const isPublished = viewMode === 'published' || viewMode === 'matured';
-      endpoint += `?isPublished=${isPublished}`;
+      if (viewMode !== 'archive') {
+        endpoint += `?isPublished=${isPublished}`;
+      }
       if (activeTab === 'investment' && viewMode === 'matured') {
         endpoint += '&view=matured';
       }
@@ -562,9 +574,13 @@ export function PortfolioGrid({ defaultTab = 'investment', lockedTab, addRequest
     }
   };
 
-  /** Bank balances and receivables share one endpoint; split them by the "receivable" tag. */
+  /** Bank balances and personal-ledger entries share one endpoint. */
   const inActiveTab = (item: any) =>
-    activeTab === 'receivables' ? !!item.tags?.includes('receivable') : activeTab === 'bank-balance' ? !item.tags?.includes('receivable') : true;
+    activeTab === 'receivables'
+      ? isPersonalLedgerItem(item)
+      : activeTab === 'bank-balance'
+        ? !isPersonalLedgerItem(item)
+        : true;
 
   const handlePublishToggle = async (id: string, currentStatus: boolean) => {
     setIsPublishing(id);
@@ -680,10 +696,13 @@ export function PortfolioGrid({ defaultTab = 'investment', lockedTab, addRequest
 
       // Update local state
       setItems(items.map((item) => (item.id === id ? updatedData : item)));
+      if (viewMode === 'draft') setDraftCount((count) => Math.max(0, count - 1));
+      if (viewMode === 'published') setPublishedCount((count) => Math.max(0, count - 1));
+      setArchiveCount((count) => count + 1);
       // Paid receivables drop out of net worth — refresh the shared totals
       queryClient.invalidateQueries({ queryKey: ['portfolio-snapshot'] });
       setToast({
-        message: 'Receivable marked as paid successfully!',
+        message: 'Personal ledger entry moved to archive successfully!',
         type: 'success',
       });
       setTimeout(() => setToast(null), 3000);
@@ -871,23 +890,26 @@ export function PortfolioGrid({ defaultTab = 'investment', lockedTab, addRequest
         'bankName' in item &&
         typeof item.balance === 'number' &&
         'accountType' in item &&
-        !item.tags?.includes('receivable')
+        !isPersonalLedgerItem(item)
       );
     }
     if (activeTab === 'receivables') {
-      // Receivables are BankBalances with receivable tag
+      // Personal Ledger entries are BankBalances with receivable or payable tags
+      const isArchived = item.status === 'closed' || !!item.paidDate;
+      if (viewMode === 'archive') return isArchived && isPersonalLedgerItem(item);
+      if (isArchived) return false;
       return (
         'bankName' in item &&
         typeof item.balance === 'number' &&
         'accountType' in item &&
-        item.tags?.includes('receivable')
+        isPersonalLedgerItem(item)
       );
     }
     return false;
   });
 
   // Apply search filter if in published mode
-  if (viewMode === 'published' && searchQuery.trim()) {
+  if ((viewMode === 'published' || viewMode === 'archive') && searchQuery.trim()) {
     const query = searchQuery.toLowerCase().trim();
     filteredItems = filteredItems.filter((item: any) => {
       // Search in name, type, and other relevant fields
@@ -1164,6 +1186,9 @@ export function PortfolioGrid({ defaultTab = 'investment', lockedTab, addRequest
             ...(activeTab === 'investment'
               ? [{ mode: 'matured', label: 'Matured', count: maturedCount, on: 'bg-accent-100 text-accent-800 shadow-[inset_0_0_0_1px_var(--color-accent)]' }]
               : []),
+            ...(activeTab === 'receivables'
+              ? [{ mode: 'archive', label: 'Archive', count: archiveCount, on: 'bg-neutral-200 text-neutral-800 shadow-[inset_0_0_0_1px_var(--fin-neutral)]' }]
+              : []),
           ] as { mode: ViewMode; label: string; count: number; on: string }[]).map((chip) => (
             <button
               key={chip.mode}
@@ -1179,7 +1204,7 @@ export function PortfolioGrid({ defaultTab = 'investment', lockedTab, addRequest
           ))}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-          {(viewMode === 'published' || viewMode === 'matured') && (
+          {(viewMode === 'published' || viewMode === 'matured' || viewMode === 'archive') && (
             <div className="relative w-full sm:w-[340px]">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
               <input
@@ -1209,7 +1234,7 @@ export function PortfolioGrid({ defaultTab = 'investment', lockedTab, addRequest
               ) : (
                 <>
                   <Plus className="w-4 h-4" />
-                  Add {activeTab === 'receivables' ? 'receivable' : activeTab}
+                  Add {activeTab === 'receivables' ? 'entry' : activeTab}
                 </>
               )}
             </button>
@@ -1227,7 +1252,7 @@ export function PortfolioGrid({ defaultTab = 'investment', lockedTab, addRequest
           setEditingItem(null);
         }}
         width={640}
-        title={`${editingId ? 'Edit' : 'Add'} ${formType === 'receivables' ? 'receivable' : formType === 'bank-balance' ? 'bank balance' : formType}`}>
+        title={`${editingId ? 'Edit' : 'Add'} ${formType === 'receivables' ? 'personal ledger entry' : formType === 'bank-balance' ? 'bank balance' : formType}`}>
         <div>
           {isSaving && (
             <div className="mb-4 p-3 bg-accent-100 rounded-lg flex items-center gap-2">
@@ -1275,18 +1300,7 @@ export function PortfolioGrid({ defaultTab = 'investment', lockedTab, addRequest
             <BankBalanceForm
               initialData={editingItem as BankBalance | undefined}
               isReceivable={formType === 'receivables'}
-              onSave={(bankBalance) => {
-                // Add receivable tag if it's a receivables form (avoid duplicates)
-                if (formType === 'receivables') {
-                  const existingTags = bankBalance.tags || [];
-                  const itemToSave = existingTags.includes('receivable')
-                    ? bankBalance
-                    : { ...bankBalance, tags: [...existingTags, 'receivable'] };
-                  handleSave(itemToSave);
-                } else {
-                  handleSave(bankBalance);
-                }
-              }}
+              onSave={handleSave}
               onCancel={() => {
                 setShowForm(false);
                 setEditingId(null);
@@ -1394,12 +1408,14 @@ export function PortfolioGrid({ defaultTab = 'investment', lockedTab, addRequest
         {/* Debug panel - shows what data we have */}
         {items.length === 0 && (
           <div className="p-8 text-center">
-            <p className="text-muted mb-2">No {activeTab} data found.</p>
+            <p className="text-muted mb-2">
+              No {activeTab === 'receivables' ? 'personal ledger' : activeTab} data found.
+            </p>
             <p className="text-sm text-neutral-500">
               {readOnlyLink
                 ? `Add and edit these from ${readOnlyLink!.label}.`
                 : activeTab === 'receivables'
-                ? "Click 'Add Receivables' to add money owed to you."
+                ? "Click 'Add entry' to add a receivable or payable."
                 : "Upload an Excel file in the 'Upload & AI Analysis' tab to automatically create portfolio items."}
             </p>
           </div>
@@ -2232,16 +2248,15 @@ function BankBalanceGrid({
   const isSettledAmountValid = settledAmountInput.trim() !== '' && Number.isFinite(settledAmountValue) && settledAmountValue >= 0;
   const closePaidModal = () => { setConfirmPaidId(null); setIsMarkingPaid(false); setSettledAmountInput(''); };
   const confirmPaidBalance = confirmPaidId ? bankBalances.find(b => b.id === confirmPaidId) : null;
-  // Check if any balance is a receivable
-  const hasReceivables = bankBalances.some(b => b.tags?.includes('receivable'));
+  const hasReceivables = forReceivables || bankBalances.some(b => b.tags?.includes('receivable'));
   
   // Helper function to calculate interest for a receivable
   const calculateInterest = (balance: BankBalance) => {
-    if (!balance.tags?.includes('receivable')) {
+    if (!balance.tags?.includes('receivable') && !balance.tags?.includes('payable')) {
       return null;
     }
     
-    const principal = balance.balance;
+    const principal = personalLedgerOutstanding(balance);
     
     // If no interest rate or issue date, return just the principal (Expected Total = Amount Given)
     if (!balance.interestRate || !balance.issueDate) {
@@ -2264,14 +2279,14 @@ function BankBalanceGrid({
     return { interestAmount, totalWithInterest, daysDiff };
   };
 
-  const colSpan = (hasReceivables ? 10 : 6) - (readOnly ? 1 : 0);
+  const colSpan = (hasReceivables ? 11 : 6) - (readOnly ? 1 : 0);
 
   return (
     <table className="w-full">
       <thead className="bg-tile">
         <tr>
           <th className="px-6 py-3 text-left text-[11.5px] font-semibold text-muted uppercase tracking-wide">
-            {hasReceivables ? 'Debtor Name' : 'Bank Name'}
+            {hasReceivables ? 'Person / Company' : 'Bank Name'}
           </th>
           {!hasReceivables && (
             <>
@@ -2288,6 +2303,9 @@ function BankBalanceGrid({
           </th>
           {hasReceivables && (
             <>
+              <th className="px-6 py-3 text-left text-[11.5px] font-semibold text-muted uppercase tracking-wide">
+                Entry Type
+              </th>
               <th className="px-6 py-3 text-left text-[11.5px] font-semibold text-muted uppercase tracking-wide">
                 Issue Date
               </th>
@@ -2319,12 +2337,13 @@ function BankBalanceGrid({
         {bankBalances.length === 0 ? (
           <tr>
             <td colSpan={colSpan} className="px-6 py-8 text-center text-muted">
-              No {forReceivables ? 'receivables' : 'bank balances'} found.{readOnly ? '' : ` Click "Add ${forReceivables ? 'receivable' : 'bank balance'}" to create one.`}
+              No {forReceivables ? 'personal ledger entries' : 'bank balances'} found.{readOnly ? '' : ` Click "Add ${forReceivables ? 'entry' : 'bank balance'}" to create one.`}
             </td>
           </tr>
         ) : (
           bankBalances.map((balance) => {
             const isReceivable = balance.tags?.includes('receivable');
+            const isPersonalLedger = isPersonalLedgerItem(balance);
             const interestCalc = calculateInterest(balance);
             
             return (
@@ -2353,6 +2372,9 @@ function BankBalanceGrid({
                 {hasReceivables && (
                   <>
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-muted">
+                      {isReceivable ? 'Receivable' : 'Payable'}
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-muted">
                       {balance.issueDate ? new Date(balance.issueDate).toLocaleDateString() : '-'}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-muted">
@@ -2365,17 +2387,17 @@ function BankBalanceGrid({
                       {interestCalc ? `₹${interestCalc.interestAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '-'}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm font-bold text-accent-700">
-                      {isReceivable && balance.status === 'closed' && balance.settledAmount != null ? (
+                      {isPersonalLedger && balance.status === 'closed' && balance.settledAmount != null ? (
                         <div>
                           ₹{balance.settledAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                          <p className="text-xs font-normal text-muted">Received</p>
+                          <p className="text-xs font-normal text-muted">{isReceivable ? 'Received' : 'Paid'}</p>
                         </div>
                       ) : interestCalc ? `₹${interestCalc.totalWithInterest.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '-'}
                     </td>
                   </>
                 )}
                 <td className="px-6 py-4 whitespace-nowrap text-sm">
-                  {isReceivable && balance.status === 'closed' && balance.paidDate ? (
+                  {isPersonalLedger && balance.status === 'closed' && balance.paidDate ? (
                     <div>
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-gain-bg text-gain text-xs font-semibold rounded-full">
                         <CheckCircle className="w-3 h-3" />
@@ -2393,15 +2415,15 @@ function BankBalanceGrid({
                 <td className="px-6 py-4 whitespace-nowrap text-sm">
                   <RowActions
                     label={balance.bankName}
-                    onEdit={isReceivable && balance.status === 'closed' ? undefined : () => onEdit(balance)}
+                    onEdit={isPersonalLedger && balance.status === 'closed' ? undefined : () => onEdit(balance)}
                     isPublished={!!balance.isPublished}
                     onTogglePublish={() => onPublishToggle(balance.id, balance.isPublished || false)}
                     onDelete={() => onDelete(balance.id)}
                     extra={[
                       { label: 'Duplicate', icon: Copy, onClick: () => onDuplicate(balance) },
-                      ...(isReceivable && balance.status !== 'closed'
+                      ...(isPersonalLedger && balance.status !== 'closed'
                         ? [{
-                            label: 'Mark as paid',
+                            label: 'Move to archive',
                             icon: CheckCircle,
                             tone: 'gain' as const,
                             onClick: () => {
@@ -2433,13 +2455,12 @@ function BankBalanceGrid({
                 />
                 <div className="relative bg-panel rounded-lg shadow-lg border border-divider p-6 w-full max-w-md mx-4">
                   <h3 className="text-lg font-semibold text-ink mb-2">
-                    Mark as Paid
+                    Move to Archive
                   </h3>
                   <p className="text-sm text-muted mb-4">
-                    Are you sure you want to mark the receivable from{' '}
+                    Are you sure you want to move this personal ledger entry from{' '}
                     <span className="font-semibold text-ink">{confirmPaidBalance.bankName}</span>{' '}
-                    as paid? This will close the activity, disable editing and remove it from your net worth
-                    (record the received money wherever you put it, e.g. a bank balance or investment).
+                    to archive? This will close the activity and disable editing.
                   </p>
                   <div className="bg-tile rounded-lg p-3 mb-4 text-sm">
                     <div className="flex justify-between mb-1">
@@ -2468,7 +2489,7 @@ function BankBalanceGrid({
                     })()}
                   </div>
                   <label htmlFor="settled-amount" className="block text-sm font-medium text-ink mb-1">
-                    Final amount received (₹)
+                    Final amount settled (₹)
                   </label>
                   <input
                     id="settled-amount"
@@ -2508,7 +2529,7 @@ function BankBalanceGrid({
                       ) : (
                         <>
                           <CheckCircle className="w-4 h-4" />
-                          Yes, Mark as Paid
+                          Yes, Move to Archive
                         </>
                       )}
                     </button>

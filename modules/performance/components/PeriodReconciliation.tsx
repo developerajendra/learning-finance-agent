@@ -6,10 +6,9 @@ import { cn } from '@/shared/utils/cn';
 import { Panel, PanelHeader, Segmented, Skeleton, Tag } from '@/shared/components/ui';
 import { useMoney, fmtDate, pct } from '@/shared/hooks/useMoney';
 import { useNetWorthHistory } from '@/shared/hooks/useNetWorthHistory';
-import { buildPeriod, periodNotes, type NwRange } from '@/shared/utils/netWorthHistory';
+import { NW_RANGES, buildPeriod, periodNotes, type NwRange } from '@/shared/utils/netWorthHistory';
 import { attributeChange } from '@/shared/utils/netWorthAttribution';
 
-const RANGES: NwRange[] = ['3M', '6M', 'YTD', 'All'];
 const BASIS = { measured: 'Measured', estimated: 'Estimate', unavailable: 'Not measurable' } as const;
 
 /** Opening net worth → closing net worth for one period: by balance-sheet line, then by cause. */
@@ -19,7 +18,7 @@ export function PeriodReconciliation() {
   const pathname = usePathname();
   const params = useSearchParams();
   const asked = params.get('period') as NwRange | null;
-  const range: NwRange = asked && RANGES.includes(asked) ? asked : 'YTD';
+  const range: NwRange = asked && NW_RANGES.includes(asked) ? asked : 'YTD';
   const setRange = (r: NwRange) => {
     const next = new URLSearchParams(params.toString());
     next.set('period', r);
@@ -44,7 +43,7 @@ export function PeriodReconciliation() {
       <PanelHeader
         title="Period reconciliation"
         subtitle={opening ? `Net worth on ${openLabel}${opening.estimated ? ' (estimate)' : ''} → today, ${closeLabel}` : 'Opening month-end net worth → today'}
-        action={<Segmented<NwRange> options={RANGES} value={range} onChange={setRange} ariaLabel="Reconciliation period" />}
+        action={<Segmented<NwRange> className="flex-wrap [&>button]:px-2" options={NW_RANGES} value={range} onChange={setRange} ariaLabel="Reconciliation period" />}
       />
 
       {isLoading || snapsLoading ? (
@@ -59,10 +58,11 @@ export function PeriodReconciliation() {
             <span className="text-[15px]">
               {M(opening.netWorth)} → <span className="font-semibold">{M(live.netWorth)}</span>
             </span>
-            <Tag tone={change.abs > 0.5 ? 'gain' : change.abs < -0.5 ? 'loss' : 'neutral'}>
+            <Tag tone={period.openingConflict ? 'neutral' : change.abs > 0.5 ? 'gain' : change.abs < -0.5 ? 'loss' : 'neutral'}>
               <span className="font-semibold">
+                {period.openingConflict && 'Unverified difference · '}
                 {S(change.abs)}
-                {change.pct != null && ` (${change.pct >= 0 ? '+' : '−'}${pct(Math.abs(change.pct))})`}
+                {!period.openingConflict && change.pct != null && ` (${change.pct >= 0 ? '+' : '−'}${pct(Math.abs(change.pct))})`}
               </span>
             </Tag>
           </div>

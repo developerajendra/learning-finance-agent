@@ -2,52 +2,124 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { Cell, Pie, PieChart, ResponsiveContainer } from 'recharts';
+import type { NwView } from '@/shared/utils/netWorthHistory';
+import type { recentCashFlows } from '@/shared/utils/insights';
 import type { LucideIcon } from 'lucide-react';
 import { cn } from '@/shared/utils/cn';
-import { Amount, Dot, IconTile, Panel, PanelHeader, PanelLink, StackBar, Tag, type Tone } from '@/shared/components/ui';
+import { Dot, IconTile, Panel, PanelHeader, PanelLink, Skeleton, StackBar, Tag, type Tone } from '@/shared/components/ui';
 import { useMoney, pct, fmtDate } from '@/shared/hooks/useMoney';
-import type { AssetClass } from '@/shared/hooks/usePortfolioTotals';
+import type { usePortfolioTotals } from '@/shared/hooks/usePortfolioTotals';
 import type { HealthCheck, LadderRung } from '@/shared/utils/insights';
-import type { CashEvent } from '@/shared/utils/upcoming';
 
 /* ------------------------------------------------------------ Allocation */
 
-export function AllocationPanel({ classes, assets }: { classes: AssetClass[]; assets: number }) {
-  const { C } = useMoney();
-  const sorted = [...classes].filter((c) => c.value > 0).sort((a, b) => b.value - a.value);
+type AllocationProps = {
+  portfolio: Pick<ReturnType<typeof usePortfolioTotals>, 'assets' | 'composition' | 'byKey' | 'totalLiquidAssets' | 'totalFixedAssets' | 'isLoading'>;
+  view: NwView;
+  onChange: (view: NwView) => void;
+};
+
+export function AllocationPanel({ portfolio, view, onChange }: AllocationProps) {
+  const { M, C } = useMoney();
+  const { assets, composition, byKey, totalLiquidAssets, totalFixedAssets, isLoading } = portfolio;
+  const options = [
+    { key: 'all', label: 'All assets', value: assets },
+    { key: 'liquid', label: 'Liquid', value: totalLiquidAssets },
+    { key: 'locked', label: 'Fixed', value: totalFixedAssets },
+  ] as const;
+  const selected = options.find(o => o.key === view)!;
+  // The split groups PPF with retirement. Combine the same groups in All so switching
+  // views never moves PPF into Other investments.
+  const parts = view === 'all' ? [...composition.liquid, ...composition.locked] : composition[view];
+  const rows = Object.values(byKey).map(({ key, label, href }) => ({
+    key, label, href: key === 'pf' ? '/portfolio' : href,
+    value: parts.reduce((sum, part) => part.key === key ? sum + part.value : sum, 0),
+  })).filter(row => Math.abs(row.value) >= 0.005).sort((a, b) => b.value - a.value);
+  const reconciled = Math.abs(rows.reduce((sum, row) => sum + row.value, 0) - selected.value) <= 1;
   return (
-    <Panel>
+    <Panel className="min-w-0">
       <PanelHeader title="Allocation" action={<PanelLink href="/portfolio">Portfolio</PanelLink>} />
-      <div className="flex flex-wrap items-center gap-6">
-        <div className="relative h-[150px] w-[150px] flex-none">
-          <ResponsiveContainer width="100%" height="100%">
-            <PieChart>
-              <Pie data={sorted} dataKey="value" nameKey="label" innerRadius={44} outerRadius={72} paddingAngle={1.5} stroke="none" isAnimationActive={false}>
-                {sorted.map((c) => (
-                  <Cell key={c.key} fill={c.color} />
-                ))}
-              </Pie>
-            </PieChart>
-          </ResponsiveContainer>
-          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-            <span className="text-[12px] text-muted">Assets</span>
-            <span className="text-[15px] font-bold">{C(assets)}</span>
+      {isLoading ? <Skeleton className="h-64 w-full" /> : (
+        <>
+          <div role="group" aria-label="Allocation and trend" className="grid grid-cols-3 gap-1 rounded-xl bg-tile p-1">
+            {options.map(o => (
+              <button key={o.key} type="button" aria-pressed={view === o.key} onClick={() => onChange(o.key)}
+                className={cn('rounded-lg px-1 py-2 text-center tabular-nums hover:bg-accent-100',
+                  view === o.key ? 'bg-panel text-accent-700 shadow-sm' : 'text-ink')}>
+                <span className="block text-xs">{o.label}</span>
+                <span className="mt-0.5 block text-[13px] font-semibold" title={M(o.value)}>{C(o.value)}</span>
+              </button>
+            ))}
           </div>
-        </div>
-        <ul className="min-w-[160px] flex-1 space-y-2.5">
-          {sorted.map((c) => (
-            <li key={c.key}>
-              <Link href={c.href} className="flex items-center gap-2.5 text-[14px] hover:text-accent-700">
-                <Dot color={c.color} size={9} />
-                <span className="flex-1">{c.label}</span>
-                <span className="tabular-nums text-muted">{pct(c.share)}</span>
-              </Link>
-            </li>
-          ))}
-          {sorted.length === 0 && <li className="text-[14px] text-muted">No published holdings yet.</li>}
-        </ul>
-      </div>
+          {assets > 0 && totalLiquidAssets >= 0 && totalFixedAssets >= 0 && Math.abs(totalLiquidAssets + totalFixedAssets - assets) <= 1 && (
+            <div className="mt-4">
+              <StackBar height={8} segments={[
+                { label: 'Liquid', value: totalLiquidAssets, color: 'var(--color-accent)' },
+                { label: 'Fixed', value: totalFixedAssets, color: 'var(--color-neutral-600)' },
+              ]} />
+              <div className="mt-1.5 flex justify-between text-xs tabular-nums text-muted">
+                <span className="text-accent-700">Liquid {pct(totalLiquidAssets / assets * 100)}</span>
+                <span>Fixed {pct(totalFixedAssets / assets * 100)}</span>
+              </div>
+            </div>
+          )}
+          <div className="mt-4 flex justify-between border-t border-divider pt-3 text-xs text-muted">
+            <span>Asset class</span>
+            <span>{view === 'all' ? 'Share of all assets' : `Share of ${selected.label.toLowerCase()} assets`}</span>
+          </div>
+          {!reconciled ? (
+            <a className="mt-3 block text-sm text-warn" href="/dashboard/details#data-health">Totals need review · Data Health →</a>
+          ) : rows.length === 0 ? (
+            <p className="mt-3 text-sm text-muted">No assets in this group.</p>
+          ) : (
+            <ul className="mt-2 space-y-2.5">
+              {rows.map(row => {
+                const share = selected.value > 0 ? row.value / selected.value * 100 : null;
+                return (
+                  <li key={row.key}>
+                    <Link href={row.href} className="grid grid-cols-[1fr_auto_auto] items-center gap-x-2 text-[13px] tabular-nums hover:text-accent-700">
+                      <span>{row.label}</span>
+                      <span title={M(row.value)} className="font-medium">{C(row.value)}</span>
+                      <span className="w-14 text-right text-muted">{share == null ? '—' : pct(share)}</span>
+                      {share != null && <span aria-hidden className="col-span-3 mt-1 h-1 overflow-hidden rounded-full bg-tile">
+                        <span className="block h-full rounded-full" style={{ width: `${Math.max(0, Math.min(100, share))}%`, background: 'var(--color-accent)' }} />
+                      </span>}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </>
+      )}
+    </Panel>
+  );
+}
+
+export function CashFlowPanel({ rows, loading }: { rows: ReturnType<typeof recentCashFlows>; loading: boolean }) {
+  const { C, S } = useMoney();
+  return (
+    <Panel className="min-w-0 sm:col-span-2">
+      <PanelHeader title="Cash flow" className="mb-2" action={<PanelLink href="/budget">Budget</PanelLink>} />
+      {loading ? <Skeleton className="h-24 w-full" /> : (
+        <table className="w-full text-right text-xs tabular-nums sm:text-[13px]">
+          <thead className="text-muted">
+            <tr><th className="text-left font-normal">Month</th><th className="font-normal">In</th><th className="font-normal">Out</th><th className="font-normal">Net</th></tr>
+          </thead>
+          <tbody>
+            {rows.map(({ key, date, flow, net }) => (
+              <tr key={key} className="border-b border-divider last:border-0">
+                <th scope="row" className="py-1 text-left font-medium">{date.toLocaleString('en-GB', { month: 'short', year: '2-digit' })}</th>
+                {flow && net != null ? <>
+                  <td>{C(flow.income)}</td><td>{C(flow.expenses)}</td>
+                  <td className={cn('font-semibold', net > 0 && 'text-gain', net < 0 && 'text-loss')}>{S(net, { compact: true })}</td>
+                </> : <td colSpan={3} className="text-muted">No records</td>}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <p className="mt-2 text-xs text-muted">Recorded credits and debits include transfers.</p>
     </Panel>
   );
 }
@@ -124,6 +196,7 @@ export interface AttentionItem {
 }
 
 export function AttentionPanel({ items }: { items: AttentionItem[] }) {
+  const [expanded, setExpanded] = useState(false);
   const tile = { loss: 'bg-loss-bg', warn: 'bg-warn-bg', neutral: 'bg-tile' };
   return (
     <Panel>
@@ -132,7 +205,7 @@ export function AttentionPanel({ items }: { items: AttentionItem[] }) {
         <p className="text-[14px] text-muted">Nothing needs your attention right now.</p>
       ) : (
         <ul>
-          {items.map((it) => (
+          {(expanded ? items : items.slice(0, 5)).map((it) => (
             <li key={it.key} className="border-b border-divider last:border-0">
               <Link href={it.href} className="flex gap-3.5 py-3.5 hover:opacity-80">
                 <span className={cn('mt-0.5 h-7 w-7 flex-none rounded-[8px]', tile[it.tone])} aria-hidden />
@@ -145,6 +218,9 @@ export function AttentionPanel({ items }: { items: AttentionItem[] }) {
           ))}
         </ul>
       )}
+      {items.length > 5 && <PanelLink onClick={() => setExpanded(!expanded)}>
+        {expanded ? 'Show fewer' : `Show all ${items.length} items`}
+      </PanelLink>}
     </Panel>
   );
 }
@@ -175,91 +251,32 @@ export function LadderPanel({ rungs, assets }: { rungs: LadderRung[]; assets: nu
   );
 }
 
-/* --------------------------------------------------------- Next 90 days */
-
-export function EventDateTile({ date, late }: { date: string; late?: boolean }) {
-  const d = new Date(date);
-  return (
-    <span className="flex h-11 w-11 flex-none flex-col items-center justify-center rounded-[10px] bg-tile leading-none">
-      {late ? (
-        <>
-          <span className="text-[10px] font-bold uppercase tracking-wide text-loss">Late</span>
-          <span className="mt-1 text-[15px] font-bold">!</span>
-        </>
-      ) : (
-        <>
-          <span className="text-[10px] font-semibold uppercase tracking-wide text-muted">{d.toLocaleString('en-GB', { month: 'short' })}</span>
-          <span className="mt-1 text-[16px] font-bold">{d.getDate()}</span>
-        </>
-      )}
-    </span>
-  );
-}
-
-export function NextDaysPanel({ overdue, upcoming }: { overdue: CashEvent[]; upcoming: CashEvent[] }) {
-  const { S } = useMoney();
-  const rows = [...overdue.map((e) => ({ ...e, late: true })), ...upcoming.map((e) => ({ ...e, late: false }))].slice(0, 7);
-  return (
-    <Panel>
-      <PanelHeader title="Next 90 days" action={<PanelLink href="/upcoming">Calendar</PanelLink>} />
-      {rows.length === 0 ? (
-        <p className="text-[14px] text-muted">No EMIs, maturities or receivables due in the next 90 days.</p>
-      ) : (
-        <ul>
-          {rows.map((e) => (
-            <li key={e.id} className="border-b border-divider last:border-0">
-              <Link href={e.href} className="flex items-center gap-3.5 py-3 hover:opacity-80">
-                <EventDateTile date={e.date} late={e.late} />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[14.5px]">{e.title}</span>
-                  <span className="block truncate text-[12.5px] text-muted">{e.sub}</span>
-                </span>
-                <Amount value={e.amount} className="text-[14.5px] font-semibold" />
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Panel>
-  );
-}
-
 /* --------------------------------------------------------- Balance sheet */
 
-export function BalanceSheetPanel({ classes, assets, liabilities, netWorth }: { classes: AssetClass[]; assets: number; liabilities: number; netWorth: number }) {
+export function BalanceSheetPanel({ assets, loans, payables, netWorth }: {
+  assets: number; loans: number; payables: number; netWorth: number;
+}) {
   const { M } = useMoney();
-  const [explain, setExplain] = useState(false);
-  const sorted = [...classes].sort((a, b) => b.value - a.value);
+  const lines = [
+    { label: 'Total assets', value: assets, href: '/portfolio' },
+    { label: 'Outstanding loans', value: -loans, href: '/portfolio/loans' },
+    { label: 'Personal payables', value: -payables, href: '/portfolio/personal-ledger' },
+  ];
   return (
     <Panel>
-      <PanelHeader title="Balance sheet" action={<PanelLink onClick={() => setExplain(!explain)}>How net worth is calculated</PanelLink>} />
-      {explain && (
-        <p className="mb-3 rounded-[12px] bg-tile px-4 py-3 text-[13px] leading-relaxed text-muted">
-          Net worth = every published asset at its current value (bank balances, deposits at their rule-based value, Zerodha holdings at last price, EPF/PPF balances, property estimates, unpaid receivables with agreed interest) minus outstanding loans. Drafts, closed records and paid receivables are excluded.
-        </p>
-      )}
+      <PanelHeader title="Balance sheet" subtitle="Total assets less outstanding liabilities" />
       <ul>
-        {sorted.map((c) => (
-          <li key={c.key} className="flex items-center gap-3 border-b border-divider py-3">
-            <Dot color={c.color} size={9} />
-            <Link href={c.href} className="flex-1 text-[14.5px] hover:text-accent-700">
-              {c.label}
+        {lines.map(line => (
+          <li key={line.href} className="border-b border-divider">
+            <Link href={line.href} className="flex flex-wrap justify-between gap-2 py-3 text-sm hover:text-accent-700">
+              <span>{line.label}</span>
+              <span className="tabular-nums">{M(line.value)}</span>
             </Link>
-            <span className="text-[14px] tabular-nums">{M(c.value)}</span>
-            <span className="w-14 text-right text-[13px] tabular-nums text-muted">{pct(c.share)}</span>
           </li>
         ))}
-        <li className="flex items-center gap-3 border-b border-divider py-3">
-          <Dot color="var(--c-loan)" size={9} />
-          <Link href="/portfolio/loans" className="flex-1 text-[14.5px] hover:text-accent-700">
-            Loans (liability)
-          </Link>
-          <span className="text-[14px] tabular-nums text-loss">{M(-liabilities)}</span>
-          <span className="w-14 text-right text-[13px] tabular-nums text-muted">{pct(assets ? (liabilities / assets) * 100 : 0)}</span>
-        </li>
       </ul>
-      <div className="flex items-center justify-between pt-4">
-        <span className="text-[16px] font-semibold">Net worth</span>
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-4">
+        <span className="font-semibold">Net worth</span>
         <span className="text-[19px] font-bold tabular-nums">{M(netWorth)}</span>
       </div>
     </Panel>
@@ -276,10 +293,23 @@ export interface FreshnessRow {
   when: string;
 }
 
-export function FreshnessPanel({ rows }: { rows: FreshnessRow[] }) {
+export function FreshnessPanel({ rows, notes, period, series }: { rows: FreshnessRow[]; notes: string[]; period: string; series: string }) {
   return (
     <Panel>
-      <PanelHeader title="Data freshness" />
+      <PanelHeader title="Data Health" />
+      {notes.length > 0 && (
+        <section className="mb-3 border-b border-divider pb-4">
+          <h3 className="text-sm font-semibold">{series} · {period}</h3>
+          <ul className="my-3 list-disc space-y-2 pl-4 text-[13px] text-muted">
+            {notes.map((note, i) => <li key={i}>{note}</li>)}
+          </ul>
+          <div className="flex flex-wrap gap-4">
+            <PanelLink href={`/performance?period=${period}`}>Reconcile</PanelLink>
+            <PanelLink href="/performance/snapshots">Monthly snapshots</PanelLink>
+          </div>
+        </section>
+      )}
+      <h3 className="text-sm font-semibold">Balances and prices</h3>
       <ul>
         {rows.map((r) => (
           <li key={r.label} className="flex items-start justify-between gap-3 py-2.5">

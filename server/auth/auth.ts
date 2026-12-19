@@ -87,6 +87,14 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   ],
   callbacks: {
     async jwt({ token, user }) {
+      if (devBypass.enabled) {
+        const [devUser] = await db
+          .select({ id: users.id })
+          .from(users)
+          .where(eq(users.email, devBypass.email))
+          .limit(1);
+        if (devUser) token.id = devUser.id;
+      }
       if (user) {
         token.id = user.id;
       }

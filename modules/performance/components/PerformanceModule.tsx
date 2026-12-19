@@ -14,7 +14,7 @@ const SERIES = [
   { key: 'deposits', label: 'Deposits, bonds & PPF', color: 'var(--c-dep)', href: '/portfolio/investments' },
   { key: 'market', label: 'Stocks & funds', color: 'var(--c-stock)', href: '/portfolio/stocks' },
   { key: 'epf', label: 'EPF', color: 'var(--c-ret)', href: '/portfolio/provident-fund' },
-  { key: 'receivables', label: 'Receivables', color: 'var(--c-recv)', href: '/portfolio/receivables' },
+  { key: 'receivables', label: 'Personal Ledger', color: 'var(--c-recv)', href: '/portfolio/personal-ledger' },
   { key: 'cash', label: 'Cash & bank', color: 'var(--c-cash)', href: '/portfolio/bank-balances' },
 ] as const;
 type SeriesKey = (typeof SERIES)[number]['key'] | 'loans';
@@ -53,11 +53,11 @@ export function PerformanceModule() {
         epf: t.totalPPF,
         receivables: t.totalReceivables,
         cash: t.totalBankBalances,
-        loans: t.totalLoans,
+        loans: t.liabilities,
         netWorth: t.netWorth,
       },
     }),
-    [t.totalProperties, t.totalInvestments, t.totalStocks, t.totalMutualFunds, t.totalPPF, t.totalReceivables, t.totalBankBalances, t.totalLoans, t.netWorth],
+    [t.totalProperties, t.totalInvestments, t.totalStocks, t.totalMutualFunds, t.totalPPF, t.totalReceivables, t.totalBankBalances, t.liabilities, t.netWorth],
   );
 
   // Oldest → newest, ending with today's live values

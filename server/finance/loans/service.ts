@@ -8,7 +8,7 @@ import { toMoney } from "@/shared/utils/money";
 import { NotFoundError } from "@/server/finance/common";
 import { createEntityService } from "@/server/finance/entityService";
 
-export const loanService = createEntityService({
+const baseLoanService = createEntityService({
   entity: "Loan",
   idPrefix: "loan",
   repo: loanRepo,
@@ -23,6 +23,32 @@ export const loanService = createEntityService({
     updatedAt: now,
   }),
 });
+
+export const loanService = {
+  ...baseLoanService,
+  async update(userId: string, id: string, patch: unknown): Promise<Loan> {
+    return db.transaction(async (tx) => {
+      const updated = await baseLoanService.update(userId, id, patch, tx);
+      const fields = patch && typeof patch === "object" ? patch as Record<string, unknown> : {};
+      if ("outstandingAmount" in fields || "interestRate" in fields) {
+        const snapshots = await loanSnapshotRepo.findByLoanId(userId, id, tx);
+        const latest = snapshots[snapshots.length - 1];
+        if (latest) {
+          await loanSnapshotRepo.upsert(
+            userId,
+            {
+              ...latest,
+              outstandingAmount: updated.outstandingAmount,
+              interestRate: updated.interestRate,
+            },
+            tx,
+          );
+        }
+      }
+      return updated;
+    });
+  },
+};
 
 /**
  * Apply a quarterly statement atomically: the loan's outstanding amount and

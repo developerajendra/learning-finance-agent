@@ -238,6 +238,7 @@ export const financialSnapshots = sqliteTable("financial_snapshots", {
   totalProperties: real("total_properties").notNull().default(0),
   totalBankBalances: real("total_bank_balances").notNull().default(0),
   totalReceivables: real("total_receivables").notNull().default(0),
+  totalPayables: real("total_payables").notNull().default(0),
   totalStocks: real("total_stocks").notNull().default(0),
   totalMutualFunds: real("total_mutual_funds").notNull().default(0),
   totalPPF: real("total_ppf").notNull().default(0),

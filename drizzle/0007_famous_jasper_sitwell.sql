@@ -1,0 +1,1 @@
+ALTER TABLE `financial_snapshots` ADD `total_payables` real DEFAULT 0 NOT NULL;

@@ -63,7 +63,7 @@ export function snapshotClasses(s: FinancialSnapshot) {
     epf: s.totalPPF || 0,
     receivables: s.totalReceivables || 0,
     cash: s.totalBankBalances || 0,
-    loans: s.totalLoans || 0,
+    loans: (s.totalLoans || 0) + (s.totalPayables || 0),
     netWorth: s.netWorth || 0,
   };
 }

@@ -18,6 +18,7 @@ function toAppModel(row: SnapshotRow): FinancialSnapshot {
     totalProperties: row.totalProperties,
     totalBankBalances: row.totalBankBalances,
     totalReceivables: row.totalReceivables,
+    totalPayables: row.totalPayables,
     totalStocks: row.totalStocks,
     totalMutualFunds: row.totalMutualFunds,
     totalPPF: row.totalPPF,

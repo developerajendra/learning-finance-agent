@@ -88,4 +88,22 @@ describe("safe financial writes", () => {
     const snaps = await loanSnapshotRepo.findByLoanId(user, loan.id);
     expect(snaps.map((s) => s.interestRate)).toEqual([8, 9, 9]);
   });
+
+  it("editing a loan outstanding amount updates its latest statement", async () => {
+    const user = await createUser();
+    const loan = await loanService.create(user, {
+      name: "Home", type: "home-loan", principalAmount: 100, outstandingAmount: 90, interestRate: 8,
+      startDate: "2024-01-01", emiAmount: 10, emiDate: 5, tenureMonths: 12,
+    });
+    await loanSnapshotRepo.upsert(user, {
+      id: "latest-snapshot", loanId: loan.id, year: 2026, month: 3, outstandingAmount: 90,
+      principalPaid: 0, interestPaid: 0, emiAmount: 10, interestRate: 8,
+      remainingTenureMonths: 10, snapshotDate: "2026-03-31", createdAt: "", updatedAt: "",
+    });
+
+    const updated = await loanService.update(user, loan.id, { outstandingAmount: 75 });
+
+    expect(updated.outstandingAmount).toBe(75);
+    expect((await loanSnapshotRepo.findLatest(user, loan.id))?.outstandingAmount).toBe(75);
+  });
 });

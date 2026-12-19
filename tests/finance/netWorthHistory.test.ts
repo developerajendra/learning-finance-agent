@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildObservations, buildPeriod, openingDate, type Valuation } from "@/shared/utils/netWorthHistory";
+import { chartHistory, chartTicks, buildObservations, buildPeriod, monthToDate, periodNotes, openingDate, type Valuation } from "@/shared/utils/netWorthHistory";
 import type { FinancialSnapshot } from "@/shared/types";
 
 const NOW = new Date(2026, 9, 5, 12); // 5 Oct 2026, local time
@@ -139,5 +139,90 @@ describe("captures made before month-end", () => {
     const lastDay = snap(2026, 8, 500, { isEstimated: false, createdAt: "2026-08-31T12:00:00Z", updatedAt: "2026-08-31T12:00:00Z" });
     const { observations } = buildObservations([early, lastDay], [], NOW);
     expect(observations.map((o) => [o.key, o.estimated])).toEqual([["2026-08", false], ["2026-09", true]]);
+  });
+});
+
+it("distinguishes a recent decline from a period gain without skipping missing months", () => {
+  const { observations } = buildObservations([snap(2025, 12, 100), snap(2026, 9, 150, { isEstimated: true })], [], NOW);
+  const period = buildPeriod(observations, live(120), "YTD", "all", NOW);
+  expect(period.change?.abs).toBe(20);
+  expect(monthToDate(period.points)).toMatchObject({ abs: -30, estimated: true });
+  const gap = buildPeriod(observations.slice(0, 1), live(120), "YTD", "all", NOW);
+  expect(monthToDate(gap.points)).toBeNull();
+});
+
+it("flags inconsistent opening assets once and groups empty months within the period", () => {
+  const { observations, issues } = buildObservations([
+    snap(2025, 12, 100, { totalInvestments: 500000 }),
+    snap(2026, 1, 0), snap(2026, 2, 0),
+  ], [], NOW);
+  const period = buildPeriod(observations, live(120), "YTD", "all", NOW);
+  expect(period.openingConflict).toBe(true);
+  expect(period.openingDifference).toBe(500000);
+  const fmt = { date: String, money: String };
+  const notes = periodNotes(period, "all", issues, fmt);
+  expect(notes.filter(n => n.includes("500000"))).toHaveLength(1);
+  expect(notes.filter(n => n.includes("Empty snapshots"))).toHaveLength(1);
+  expect(notes.join(" ")).not.toContain("asset lines");
+  const short = buildPeriod(observations, live(120), "3M", "all", NOW);
+  expect(periodNotes(short, "all", issues, fmt).join(" ")).not.toMatch(/Empty snapshots|asset lines/);
+});
+
+describe("estimated historic asset splits", () => {
+  const legacy = snap(2026, 9, 100, {
+    totalProperties: 500, totalFixedAssets: 500, totalLiquidAssets: 210,
+    totalPPF: 40, totalInvestments: 70, netWorth: 710, calcVersion: 1,
+    investmentBreakdown: { stocks: 100, ppf: 30, fd: 40, "provident-fund": 40 },
+  });
+
+  it("moves retirement balances once and only marks the split as estimated", () => {
+    const { observations } = buildObservations([legacy], [], NOW);
+    expect(observations[0]).toMatchObject({ liquid: 140, locked: 570, estimated: false });
+    for (const view of ["liquid", "locked", "all"] as const) {
+      const period = buildPeriod(observations, live(800), "All", view, NOW);
+      expect(period.points[0].estimated).toBe(view !== "all");
+      expect(period.points[0].value).toBe(view === "all" ? 710 : view === "liquid" ? 140 : 570);
+    }
+  });
+
+  it("leaves ambiguous or incomplete older records out of both asset trends", () => {
+    for (const patch of [{ totalProperties: 480 }, { netWorth: 705 }, { investmentBreakdown: { ppf: 30 } }]) {
+      const { observations } = buildObservations([{ ...legacy, ...patch }], [], NOW);
+      expect(observations[0]).toMatchObject({ liquid: null, locked: null });
+    }
+  });
+});
+
+describe("adaptive net worth chart", () => {
+  const now = new Date(2026, 11, 1);
+  const history = Array.from({ length: 84 }, (_, i) => snap(2020 + Math.floor(i / 12), i % 12 + 1, i + 1));
+  const { observations } = buildObservations(history, [], now);
+
+  it("keeps November and Today even on a narrow chart on December 1", () => {
+    const period = buildPeriod(observations, live(90), "1Y", "all", now);
+    expect(period.months).toHaveLength(12);
+    expect(period.opening?.key).toBe("2025-12");
+    for (const width of [280, 540, 900]) {
+      const ticks = chartTicks(period.points, width);
+      expect(ticks.slice(-2)).toEqual([new Date(2026, 10, 30).getTime(), now.getTime()]);
+      expect(ticks).toEqual([...new Set(ticks)].sort((a, b) => a - b));
+    }
+  });
+
+  it("uses calendar closes and keeps monthly drill-down and live values", () => {
+    for (const [range, stride] of [["3Y", 1], ["5Y", 3], ["All", 12]] as const) {
+      const { points } = buildPeriod(observations, live(90), range, "all", now);
+      const chart = chartHistory(points, null);
+      expect(chart.stride).toBe(stride);
+      expect(chart.data.slice(-2)).toEqual(points.slice(-2));
+      expect(chart.data.slice(1, -2).every(p => (new Date(p.t).getMonth() + 1) % stride === 0)).toBe(true);
+      expect(chartHistory(points, 2025).data).toHaveLength(12);
+    }
+  });
+
+  it("keeps a break for an unavailable month between quarter ends", () => {
+    const { points } = buildPeriod(observations.filter(o => o.key !== "2025-05"), live(90), "5Y", "all", now);
+    expect(chartHistory(points, null).data.filter(p => p.value == null).map(p => p.t))
+      .toEqual([new Date(2025, 4, 31).getTime()]);
   });
 });

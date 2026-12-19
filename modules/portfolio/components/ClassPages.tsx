@@ -88,12 +88,12 @@ export function ClassHeader({ classKey, actions, crumbs }: { classKey: AssetClas
       break;
     }
     case 'recv': {
-      const overdue = t.receivables.filter((r) => !r.paidDate && (daysUntil(r.dueDate) ?? 1) < 0);
-      const principal = t.receivables.reduce((s, r) => s + (r.balance || 0), 0);
+      const overdue = [...t.receivables, ...t.payables].filter((r) => !r.paidDate && (daysUntil(r.dueDate) ?? 1) < 0);
       metas = [
-        { label: 'People', value: t.receivables.length },
-        { label: 'Principal', value: M(principal) },
-        { label: 'Agreed interest', value: M(c.value - principal) },
+        { label: 'People', value: t.receivables.length + t.payables.length },
+        { label: 'To receive', value: M(t.totalReceivables) },
+        { label: 'To pay', value: M(t.totalPayables) },
+        { label: 'Net ledger', value: M(t.totalReceivables - t.totalPayables) },
         { label: 'Overdue', value: overdue.length, tone: overdue.length ? 'loss' : 'neutral' },
       ];
       break;

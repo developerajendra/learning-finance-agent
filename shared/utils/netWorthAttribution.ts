@@ -1,6 +1,7 @@
 import type { BankBalance, Investment, Loan, Property } from '@/shared/types';
-import { getCurrentInvestmentValue, getInvestmentValueAtDate } from '@/shared/utils/investmentValue';
+import { getInvestmentValueAtDate } from '@/shared/utils/investmentValue';
 import { loanOutstandingAt } from '@/shared/utils/loanSchedule';
+import { personalLedgerOutstanding } from '@/shared/utils/receivables';
 import type { Observation, Valuation } from '@/shared/utils/netWorthHistory';
 
 /**
@@ -39,7 +40,9 @@ export interface Attribution {
 }
 
 const MARKET_TYPES = ['stocks', 'mutual-fund'];
-const isReceivable = (b: BankBalance) => !!b.tags?.includes('receivable');
+const isPersonalLedger = (b: BankBalance) =>
+  !!b.tags?.includes('receivable') || !!b.tags?.includes('payable');
+const isPayable = (b: BankBalance) => !!b.tags?.includes('payable');
 const after = (iso: string | undefined | null, t: number) => !!iso && Date.parse(iso) > t;
 const onOrBefore = (iso: string | undefined | null, t: number) => !!iso && Date.parse(iso) <= t;
 
@@ -66,7 +69,7 @@ export function attributeChange(opening: Observation, live: Valuation, records: 
     if (closedAt != null && closedAt <= openT) continue;
     const startedBefore = start <= openT;
     const base = startedBefore ? getInvestmentValueAtDate(inv, openDate) : getInvestmentValueAtDate(inv, new Date(start));
-    const end = closedAt != null && closedAt <= now.getTime() ? getInvestmentValueAtDate(inv, new Date(closedAt)) : getCurrentInvestmentValue(inv);
+    const end = closedAt != null && closedAt <= now.getTime() ? getInvestmentValueAtDate(inv, new Date(closedAt)) : getInvestmentValueAtDate(inv, now);
     growth += end - base;
     if (missedByOpening(inv, startedBefore)) {
       corrections += base;
@@ -134,10 +137,11 @@ export function attributeChange(opening: Observation, live: Valuation, records: 
       }
     }
     for (const b of records.bankBalances) {
-      if (isReceivable(b)) {
+      if (isPersonalLedger(b)) {
         if (b.paidDate || !missedByOpening(b, onOrBefore(b.issueDate, openT))) continue;
       } else if (b.status === 'closed' || !missedByOpening(b, true)) continue;
-      corrections += b.balance || 0;
+      const amount = isPersonalLedger(b) ? personalLedgerOutstanding(b) : b.balance || 0;
+      corrections += isPayable(b) ? -amount : amount;
       correctionsEstimated = true;
       corrected.push(b.bankName);
     }

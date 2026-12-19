@@ -1,10 +1,11 @@
 'use client';
 
+import type { FundDirectory } from '@/shared/utils/projectionFunds';
 import { useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import type { Investment, Loan, Property, BankBalance, PPFAccount } from '@/shared/types';
 import { getCurrentInvestmentValue } from '@/shared/utils/investmentValue';
-import { isSettledReceivable } from '@/shared/utils/receivables';
+import { isPersonalLedgerPayable, isSettledReceivable, personalLedgerOutstanding } from '@/shared/utils/receivables';
 import { isLockedInvestment } from '@/shared/utils/liquidity';
 
 export interface PortfolioSnapshot {
@@ -14,6 +15,7 @@ export interface PortfolioSnapshot {
   bankBalances: BankBalance[];
   stocks: any[];
   mutualFunds: any[];
+  fundDirectory?: FundDirectory;
   ppfAccounts: PPFAccount[];
 }
 
@@ -26,7 +28,7 @@ export interface PortfolioSnapshot {
 const EMPTY: never[] = [];
 
 export function usePortfolioData() {
-  const { data, isLoading } = useQuery<PortfolioSnapshot>({
+  const { data, isLoading, isError } = useQuery<PortfolioSnapshot>({
     queryKey: ['portfolio-snapshot'],
     queryFn: async () => {
       const response = await fetch('/api/portfolio/snapshot');
@@ -44,7 +46,10 @@ export function usePortfolioData() {
   const allBankBalances = data?.bankBalances ?? (EMPTY as PortfolioSnapshot['bankBalances']);
   // Paid receivables are history, not assets — the received money lives in another record now
   const bankBalances = useMemo(
-    () => allBankBalances.filter((bb) => !isSettledReceivable(bb) && (bb.tags?.includes('receivable') || bb.status !== 'closed')),
+    () => allBankBalances.filter((bb) =>
+      !isSettledReceivable(bb) &&
+      (bb.tags?.includes('receivable') || bb.tags?.includes('payable') || bb.status !== 'closed')
+    ),
     [allBankBalances]
   );
   const stocks = data?.stocks ?? (EMPTY as PortfolioSnapshot['stocks']);
@@ -86,7 +91,7 @@ export function usePortfolioData() {
   const totalBankBalances = useMemo(
     () =>
       bankBalances
-        .filter((bb: any) => !bb.tags?.includes('receivable'))
+        .filter((bb: any) => !bb.tags?.includes('receivable') && !isPersonalLedgerPayable(bb))
         .reduce((sum, bb) => sum + (bb.balance || 0), 0),
     [bankBalances]
   );
@@ -97,8 +102,8 @@ export function usePortfolioData() {
       bankBalances
         .filter((bb: any) => bb.tags?.includes('receivable'))
         .reduce((sum, bb: any) => {
+          const principal = personalLedgerOutstanding(bb);
           if (bb.interestRate && bb.issueDate) {
-            const principal = bb.balance || 0;
             const interestRate = bb.interestRate / 100;
             const issueDate = new Date(bb.issueDate);
             const dueDate = bb.dueDate ? new Date(bb.dueDate) : new Date();
@@ -107,7 +112,7 @@ export function usePortfolioData() {
             const interestAmount = principal * interestRate * years;
             return sum + (principal + interestAmount);
           }
-          return sum + (bb.balance || 0);
+          return sum + principal;
         }, 0),
     [bankBalances]
   );
@@ -133,12 +138,20 @@ export function usePortfolioData() {
   const fixedAssetsFromBankBalances = useMemo(
     () =>
       bankBalances
-        .filter((bb: any) => !bb.tags?.includes('receivable') && bb.assetType === 'fixed')
+        .filter((bb: any) => !bb.tags?.includes('receivable') && !isPersonalLedgerPayable(bb) && bb.assetType === 'fixed')
         .reduce((sum, bb) => sum + (bb.balance || 0), 0),
     [bankBalances]
   );
 
   // EPF passbook balances are locked until retirement (same classification as stored snapshots)
+  const totalPayables = useMemo(
+    () =>
+      bankBalances
+        .filter(isPersonalLedgerPayable)
+        .reduce((sum, bb) => sum + personalLedgerOutstanding(bb), 0),
+    [bankBalances]
+  );
+
   const totalFixedAssets = fixedAssetsFromInvestments + fixedAssetsFromProperties + fixedAssetsFromBankBalances + totalPPF;
 
   const liquidAssetsFromInvestments = useMemo(
@@ -164,12 +177,13 @@ export function usePortfolioData() {
       bankBalances
         .filter((bb: any) => {
           if (bb.tags?.includes('receivable')) return true;
+          if (isPersonalLedgerPayable(bb)) return false;
           return bb.assetType !== 'fixed';
         })
         .reduce((sum, bb: any) => {
           if (bb.tags?.includes('receivable')) {
+            const principal = personalLedgerOutstanding(bb);
             if (bb.interestRate && bb.issueDate) {
-              const principal = bb.balance || 0;
               const interestRate = bb.interestRate / 100;
               const issueDate = new Date(bb.issueDate);
               const dueDate = bb.dueDate ? new Date(bb.dueDate) : new Date();
@@ -178,7 +192,7 @@ export function usePortfolioData() {
               const interestAmount = principal * interestRate * years;
               return sum + (principal + interestAmount);
             }
-            return sum + (bb.balance || 0);
+            return sum + principal;
           }
           return sum + (bb.balance || 0);
         }, 0),
@@ -193,7 +207,7 @@ export function usePortfolioData() {
     liquidAssetsFromBankBalances;
 
   const totalAssetsFromCategories = totalFixedAssets + totalLiquidAssets;
-  const netWorth = totalAssetsFromCategories - totalLoans;
+  const netWorth = totalAssetsFromCategories - totalLoans - totalPayables;
 
   if (process.env.NODE_ENV === 'development') {
     const totalAllAssets =
@@ -217,10 +231,14 @@ export function usePortfolioData() {
     totalPPF,
     totalBankBalances,
     totalReceivables,
+    totalPayables,
     totalFixedAssets,
+    fixedAssetsFromProperties,
+    fixedAssetsFromBankBalances,
     totalLiquidAssets,
     netWorth,
     isLoading,
+    isError,
     investments,
     loans,
     /** every record incl. closed ones — history and period attribution need them */
@@ -229,6 +247,7 @@ export function usePortfolioData() {
     properties,
     stocksData,
     mutualFundsData,
+    fundDirectory: data?.fundDirectory,
     ppfAccounts,
     bankBalances,
   };

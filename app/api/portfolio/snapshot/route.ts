@@ -1,3 +1,4 @@
+import { resolveFundTypes } from '@/server/finance/reports/fundDirectory';
 import { NextResponse } from "next/server";
 import { getSession } from "@/server/auth/session";
 import { loadPortfolio, loadStocks, loadMutualFunds } from "@/server/finance/portfolio/service";
@@ -58,6 +59,7 @@ export async function GET() {
       bankBalances,
       stocks,
       mutualFunds,
+      fundDirectory: resolveFundTypes(mutualFunds),
       ppfAccounts,
     });
   } catch (error) {

@@ -149,16 +149,18 @@ export const defaultEntryDate = (month: string, dueDate?: string) => (month === 
 
 export const budgetKey = (month: string) => ['budget', month] as const;
 
+export const budgetQuery = (month: string) => ({
+  queryKey: budgetKey(month),
+  queryFn: async (): Promise<{ items: BudgetItem[]; entries: BudgetEntry[] }> => {
+    const res = await fetch(`/api/budget?month=${month}`);
+    if (!res.ok) throw new Error('Failed to load budget');
+    return res.json();
+  },
+});
+
 export function useBudget(month: string) {
   const qc = useQueryClient();
-  const query = useQuery<{ items: BudgetItem[]; entries: BudgetEntry[] }>({
-    queryKey: budgetKey(month),
-    queryFn: async () => {
-      const res = await fetch(`/api/budget?month=${month}`);
-      if (!res.ok) throw new Error('Failed to load budget');
-      return res.json();
-    },
-  });
+  const query = useQuery(budgetQuery(month));
 
   const call = async (url: string, method: string, body?: unknown) => {
     const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });

@@ -21,6 +21,7 @@ import {
 import { NAV, SEARCH_EXTRA } from '@/shared/components/navigation';
 import { usePortfolioTotals, isRetirementInvestment } from '@/shared/hooks/usePortfolioTotals';
 import { useMoney } from '@/shared/hooks/useMoney';
+import { personalLedgerOutstanding } from '@/shared/utils/receivables';
 import { useTheme } from '@/shared/providers/ThemeProvider';
 import { getCurrentInvestmentValue } from '@/shared/utils/investmentValue';
 import { priceLabel, useSubscriptions } from '@/modules/subscriptions/useSubscriptions';
@@ -85,7 +86,14 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
         icon: Landmark,
         run: nav('/portfolio/bank-balances'),
       })),
-      ...t.receivables.map((r) => ({ key: `recv-${r.id}`, label: r.bankName, sub: `Receivable · ${M(r.balance)}`, kind: 'Person', icon: HandCoins, run: nav('/portfolio/receivables') })),
+      ...[...t.receivables, ...t.payables].map((r) => ({
+        key: `ledger-${r.id}`,
+        label: r.bankName,
+        sub: `${r.tags?.includes('payable') ? 'Payable' : 'Receivable'} · ${M(personalLedgerOutstanding(r))}`,
+        kind: 'Person',
+        icon: HandCoins,
+        run: nav('/portfolio/personal-ledger'),
+      })),
       ...t.properties.map((p) => ({ key: `prop-${p.id}`, label: p.name, sub: `${p.type}${p.location ? ` · ${p.location}` : ''}`, kind: 'Property', icon: Building2, run: nav('/portfolio/properties') })),
       ...subscriptions.map((s) => ({
         key: `sub-${s.id}`,
@@ -99,7 +107,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       { key: 'act-privacy', label: hidden ? 'Show amounts' : 'Toggle privacy mode', sub: hidden ? 'Reveal hidden amounts' : 'Hide or show amounts', kind: 'Action', icon: hidden ? Eye : EyeOff, run: () => setHidden(!hidden) },
       { key: 'act-theme', label: 'Change appearance', sub: 'Theme and accent colour', kind: 'Action', icon: Palette, run: nav('/settings') },
     ];
-  }, [t.investments, t.stocks, t.funds, t.cashAccounts, t.receivables, t.properties, subscriptions, M, hidden, setHidden, router]);
+  }, [t.investments, t.stocks, t.funds, t.cashAccounts, t.receivables, t.payables, t.properties, subscriptions, M, hidden, setHidden, router]);
 
   const results = useMemo(() => {
     const term = q.trim().toLowerCase();

@@ -363,7 +363,7 @@ export async function executeTool(
           confirmation:
             `Draft receivable saved: ${rs(receivable.balance)} lent to ${receivable.bankName} on ${issueDate}` +
             `${receivable.dueDate ? `, due ${receivable.dueDate.slice(0, 10)}` : ""}` +
-            `${receivable.interestRate ? ` @ ${receivable.interestRate}%` : ""}. Review and publish it in Portfolio → Receivables.`,
+            `${receivable.interestRate ? ` @ ${receivable.interestRate}%` : ""}. Review and publish it in Portfolio → Personal Ledger.`,
         };
       }
 

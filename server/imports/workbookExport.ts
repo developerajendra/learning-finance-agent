@@ -2,7 +2,7 @@ import "server-only";
 import * as XLSX from "xlsx";
 import type { BankBalance, Investment } from "@/shared/types";
 import { getCurrentInvestmentValue } from "@/shared/utils/investmentValue";
-import { isSettledReceivable } from "@/shared/utils/receivables";
+import { isSettledReceivable, personalLedgerOutstanding } from "@/shared/utils/receivables";
 import { RETIREMENT_INVESTMENT_TYPES } from "@/shared/schemas/finance";
 import { loadPortfolio, loadStocks, loadMutualFunds } from "@/server/finance/portfolio/service";
 import { loadPPFAccounts } from "@/server/finance/provident-fund/ppfStorage";
@@ -45,7 +45,7 @@ function xlDate(iso?: string | null) {
 }
 
 function receivableTotal(bb: BankBalance) {
-  const principal = bb.balance || 0;
+  const principal = personalLedgerOutstanding(bb);
   if (!bb.interestRate || !bb.issueDate) return principal;
   const days = Math.max(0, (new Date(bb.dueDate || Date.now()).getTime() - new Date(bb.issueDate).getTime()) / 864e5);
   return principal + principal * (bb.interestRate / 100) * (days / 365);
@@ -97,7 +97,9 @@ export async function buildPortfolioWorkbook(userId: string): Promise<Buffer> {
     budgetRepo.findAllEntries(userId),
     subscriptionRepo.findByUserId(userId),
   ]);
-  const isRecv = (b: BankBalance) => !!b.tags?.includes("receivable");
+  const isRecv = (b: BankBalance) =>
+    !!b.tags?.includes("receivable") || !!b.tags?.includes("payable");
+  const isPayable = (b: BankBalance) => !!b.tags?.includes("payable");
   const cash = bankBalances.filter((b) => !isRecv(b));
   const recv = bankBalances.filter(isRecv);
 
@@ -119,7 +121,7 @@ export async function buildPortfolioWorkbook(userId: string): Promise<Buffer> {
     ["Stocks & funds", stocksVal + fundsVal + invValue(liveInv.filter(isMarket)), stocks.length + funds.length + liveInv.filter(isMarket).length],
     ["Retirement", pfVal + invValue(liveInv.filter(isRetirement)), pf.length + liveInv.filter(isRetirement).length],
     ["Properties", sum(liveProps.map((p) => p.currentValue || p.purchasePrice || 0)), liveProps.length],
-    ["Receivables", sum(liveRecv.map(receivableTotal)), liveRecv.length],
+    ["Personal Ledger", sum(liveRecv.map((b) => isPayable(b) ? -receivableTotal(b) : receivableTotal(b))), liveRecv.length],
     ["Fixed deposits", invValue(liveInv.filter((i) => i.type === "fd")), liveInv.filter((i) => i.type === "fd").length],
     [
       "Other investments",
@@ -205,7 +207,7 @@ export async function buildPortfolioWorkbook(userId: string): Promise<Buffer> {
     b.accountNumber ?? "",
     b.accountType,
     b.balance,
-    isRecv(b) ? receivableTotal(b) : b.balance,
+    isRecv(b) ? (isPayable(b) ? -receivableTotal(b) : receivableTotal(b)) : b.balance,
     b.originalCurrency || b.currency || "INR",
     b.interestRate ?? "",
     b.status,
@@ -221,7 +223,7 @@ export async function buildPortfolioWorkbook(userId: string): Promise<Buffer> {
     wb,
     sheet(
       ["Bank Name", "Account Number", "Account Type", "Balance (₹)", "Expected Value (₹)", "Currency", "Interest Rate (%)", "Status", "Published", "Last Updated", "Issue Date", "Due Date", "Paid Date", "Description", "Tags"],
-      [...cash.map(bankRow), ...(recv.length ? [["─── Receivables ───"], ...recv.map(bankRow)] : [])],
+      [...cash.map(bankRow), ...(recv.length ? [["─── Personal Ledger ───"], ...recv.map(bankRow)] : [])],
       [9, 10, 11, 12],
     ),
     WORKBOOK_SHEETS.bank,
@@ -346,10 +348,10 @@ export async function buildPortfolioWorkbook(userId: string): Promise<Buffer> {
   XLSX.utils.book_append_sheet(
     wb,
     sheet(
-      ["Period", "Year", "Month", "Snapshot Date", "Net Worth (₹)", "Investments (₹)", "Bank Balances (₹)", "Receivables (₹)", "Properties (₹)", "Stocks (₹)", "Mutual Funds (₹)", "PPF (₹)", "Loans (₹)", "Fixed Assets (₹)", "Liquid Assets (₹)", "Income (₹)", "Expenses (₹)"],
+      ["Period", "Year", "Month", "Snapshot Date", "Net Worth (₹)", "Investments (₹)", "Bank Balances (₹)", "Personal Ledger (₹)", "Properties (₹)", "Stocks (₹)", "Mutual Funds (₹)", "PPF (₹)", "Loans (₹)", "Fixed Assets (₹)", "Liquid Assets (₹)", "Income (₹)", "Expenses (₹)"],
       [...netWorthSnapshots]
         .sort((a, b) => a.year - b.year || (a.month ?? 0) - (b.month ?? 0))
-        .map((s) => [s.period, s.year, s.month ?? "", xlDate(s.snapshotDate), s.netWorth, s.totalInvestments, s.totalBankBalances, s.totalReceivables, s.totalProperties, s.totalStocks, s.totalMutualFunds, s.totalPPF, s.totalLoans, s.totalFixedAssets, s.totalLiquidAssets, s.totalIncome, s.totalExpenses]),
+        .map((s) => [s.period, s.year, s.month ?? "", xlDate(s.snapshotDate), s.netWorth, s.totalInvestments, s.totalBankBalances, s.totalReceivables - (s.totalPayables || 0), s.totalProperties, s.totalStocks, s.totalMutualFunds, s.totalPPF, s.totalLoans, s.totalFixedAssets, s.totalLiquidAssets, s.totalIncome, s.totalExpenses]),
       [3],
     ),
     EXTRA_SHEETS.netWorth,

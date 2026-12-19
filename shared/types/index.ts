@@ -225,6 +225,7 @@ export interface FinancialSnapshot {
   totalProperties: number;
   totalBankBalances: number;
   totalReceivables: number;
+  totalPayables?: number;
   totalStocks: number;
   totalMutualFunds: number;
   totalPPF: number;

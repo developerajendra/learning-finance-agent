@@ -97,7 +97,7 @@ const ANSWER_RULES = `- Answer questions about:
   * Bank balances: account types, balances, liquidity
   * Fixed deposits: principal, rates, maturity dates and what matures soon
   * Retirement: EPF passbook balances (employee, employer, pension) and NPS / PF accounts
-  * Receivables: who owes the user money, how much, due dates and agreed interest
+  * Personal Ledger: who owes the user money or whom the user owes, amounts, due dates and agreed interest
   * Budget: this month's planned income and expenses, what has been paid or spent so far
   * Subscriptions: active plans, monthly / yearly cost, next renewal dates
   * Transactions: spending patterns, income sources, category breakdowns
@@ -111,7 +111,7 @@ const TOOL_RULES = `ACTIONS (tools):
 - Use get_financial_overview / get_transaction_summary for exact totals instead of adding numbers yourself.
 - After a tool saves something, briefly confirm it. Never claim something was saved unless a tool result says "saved": true.
 - Investments created by chat are DRAFTS; the user reviews and publishes them in Portfolio → Investments.
-- Receivables created by chat are DRAFTS; the user reviews and publishes them in Portfolio → Receivables.`;
+- Personal Ledger entries created by chat are DRAFTS; the user reviews and publishes them in Portfolio → Personal Ledger.`;
 
 /** Text-only providers (e.g. local Ollama) keep the original <action> protocol. */
 const LEGACY_ACTION_RULES = `- CRITICAL: When user asks to CREATE, ADD, or INVEST money (e.g., "create a new fixed deposit", "add an investment of 5000", "create investment", "make an investment"):

@@ -83,7 +83,7 @@ describe("conversation clarification", () => {
     expect(recv).toMatchObject({ bankName: "Ishwari", balance: 20000, issueDate: "2026-09-15", isPublished: false });
     expect(recv.tags).toContain("receivable");
     expect(await listTransactions(user)).toHaveLength(0);
-    expect(out.reply).toContain("Portfolio → Receivables");
+    expect(out.reply).toContain("Portfolio → Personal Ledger");
   });
 
   it("records a WhatsApp receivable once per message", async () => {

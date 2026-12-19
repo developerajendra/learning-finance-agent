@@ -10,7 +10,7 @@ import { loadPPFAccounts, savePPFAccounts } from "@/server/finance/provident-fun
 /**
  * Deterministic importer for the portfolio workbook (the multi-sheet
  * "portfolio-export-YYYY-MM-DD.xlsx" format: Investments, Bank Balances
- * & Receivables, Loans, Properties, Stocks, Mutual Funds, Provident Fund,
+ * & Personal Ledger, Loans, Properties, Stocks, Mutual Funds, Provident Fund,
  * Transactions; the export's other sheets — Summary, Categories, history,
  * budget — are informational and ignored here). Columns are known, so no AI is involved and every row maps
  * 1:1 to a record. Amount columns are in ₹; rows in another currency are
@@ -19,7 +19,7 @@ import { loadPPFAccounts, savePPFAccounts } from "@/server/finance/provident-fun
 
 export const WORKBOOK_SHEETS = {
   investments: "Investments",
-  bank: "Bank Balances & Receivables",
+  bank: "Bank Balances & Personal Ledger",
   loans: "Loans",
   properties: "Properties",
   stocks: "Stocks",

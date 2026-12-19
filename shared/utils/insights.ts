@@ -25,6 +25,16 @@ export function monthlyFlows(transactions: Transaction[]): MonthFlow[] {
   return [...map.values()].sort((a, b) => b.key.localeCompare(a.key));
 }
 
+/** The previous three calendar months, keeping missing imports distinct from zero activity. */
+export function recentCashFlows(flows: MonthFlow[], now = new Date()) {
+  return [1, 2, 3].map(offset => {
+    const date = new Date(now.getFullYear(), now.getMonth() - offset, 1);
+    const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+    const flow = flows.find(f => f.key === key);
+    return { key, date, flow, net: flow ? flow.income - flow.expenses : null };
+  });
+}
+
 /** Most recent complete month with data (falls back to the current month). */
 export function referenceMonth(flows: MonthFlow[]): MonthFlow | null {
   const now = new Date();
@@ -72,6 +82,10 @@ export function liquidityLadder(input: {
   let locked = lockedCash;
   for (const inv of input.deposits) {
     const v = getCurrentInvestmentValue(inv);
+    if (inv.type === 'ppf') {
+      locked += v;
+      continue;
+    }
     const d = daysTo(inv.maturityDate);
     if (d == null) {
       if (inv.assetType === 'liquid') y5 += v;
@@ -129,7 +143,7 @@ export function healthChecks(input: {
       value: `${months.toFixed(1)} months`,
       verdict: months >= 6 ? 'Healthy' : months >= 3 ? 'Below 6-month target' : 'Low',
       tone: months >= 6 ? 'gain' : months >= 3 ? 'warn' : 'loss',
-      note: `Cash ÷ ${month} spending (EMI included).`,
+      note: `Available cash ÷ recorded ${month} debits, including transfers.`,
       healthy: months >= 6,
     });
   }
@@ -141,7 +155,7 @@ export function healthChecks(input: {
       value: `${r.toFixed(1)}%`,
       verdict: r < 30 ? 'Healthy' : r < 50 ? 'Elevated' : 'High',
       tone: r < 30 ? 'gain' : r < 50 ? 'warn' : 'loss',
-      note: 'Loans ÷ total assets. Under 30% is comfortable.',
+      note: 'Loans and payables ÷ total assets.',
       healthy: r < 30,
     });
   }
@@ -149,11 +163,11 @@ export function healthChecks(input: {
     const r = (emi / ref.income) * 100;
     out.push({
       key: 'emi',
-      label: 'EMI to income',
+      label: 'EMI to credits',
       value: `${r.toFixed(1)}%`,
       verdict: r < 30 ? 'Healthy' : r < 45 ? 'Stretched' : 'High',
       tone: r < 30 ? 'gain' : r < 45 ? 'warn' : 'loss',
-      note: `Monthly EMI ÷ ${month} income. Lenders cap near 40–50%.`,
+      note: `Monthly EMI ÷ recorded ${month} credits.`,
       healthy: r < 30,
     });
   }
@@ -161,11 +175,11 @@ export function healthChecks(input: {
     const r = ((ref.income - ref.expenses) / ref.income) * 100;
     out.push({
       key: 'savings',
-      label: 'Savings rate',
+      label: 'Net cash flow rate',
       value: `${r.toFixed(0)}%`,
       verdict: r >= 30 ? 'Strong' : r >= 10 ? 'Moderate' : 'Low',
       tone: r >= 30 ? 'gain' : r >= 10 ? 'warn' : 'loss',
-      note: `Share of ${month} income not spent.`,
+      note: `Net ${month} cash flow ÷ credits, including transfers.`,
       healthy: r >= 20,
     });
   }

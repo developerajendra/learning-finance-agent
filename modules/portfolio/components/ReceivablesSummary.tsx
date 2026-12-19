@@ -5,11 +5,11 @@ import { useMoney, pct } from '@/shared/hooks/useMoney';
 import { usePortfolioTotals, receivableExpected, daysUntil } from '@/shared/hooks/usePortfolioTotals';
 import { BarsPanel, DonutPanel, toSlices } from './ClassCharts';
 
-/** KPI row, per-person charts and ageing buckets (overdue / ≤90 days / later / no due date) for published receivables. */
+/** KPI row, per-person charts and ageing buckets for the Personal Ledger. */
 export function ReceivablesSummary() {
   const { M } = useMoney();
   const t = usePortfolioTotals();
-  const open = t.receivables.filter((r) => !r.paidDate);
+  const open = [...t.receivables, ...t.payables].filter((r) => !r.paidDate);
   const rows = open.map((r) => ({ r, ...receivableExpected(r), d: daysUntil(r.dueDate) }));
 
   const buckets = [
@@ -20,7 +20,9 @@ export function ReceivablesSummary() {
   ].map((b) => ({ ...b, value: b.items.reduce((s, x) => s + x.total, 0) }));
 
   const expected = rows.reduce((s, x) => s + x.total, 0);
-  const principal = rows.reduce((s, x) => s + x.principal, 0);
+  const receivableTotal = t.totalReceivables;
+  const payableTotal = t.totalPayables;
+  const netLedger = receivableTotal - payableTotal;
   const byPerson = toSlices(rows.map((x) => ({ name: x.r.bankName, value: x.total })));
   const perPerson = Object.values(
     rows.reduce((acc, x) => {
@@ -30,7 +32,6 @@ export function ReceivablesSummary() {
       return acc;
     }, {} as Record<string, { name: string; principal: number; interest: number }>),
   ).sort((a, b) => b.principal + b.interest - (a.principal + a.interest));
-  const overdue = buckets[0]!;
   const soon = buckets[1]!;
 
   const kpi = (label: string, value: string, note: string, tone = 'text-ink') => (
@@ -44,13 +45,13 @@ export function ReceivablesSummary() {
   return (
     <div className="mb-6 space-y-4">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {kpi('Owed to you', M(expected), `${open.length} open · incl. agreed interest`)}
-        {kpi('Principal', M(principal), `Interest ${M(expected - principal)}`)}
-        {kpi('Overdue', M(overdue.value), `${overdue.items.length} ${overdue.items.length === 1 ? 'person' : 'people'}`, overdue.value > 0 ? 'text-loss' : 'text-ink')}
+        {kpi('Net Personal Ledger', M(netLedger), 'Receivables minus payables', netLedger < 0 ? 'text-loss' : 'text-ink')}
+        {kpi('To receive', M(receivableTotal), `${t.receivables.length} people · incl. agreed interest`)}
+        {kpi('To pay', M(payableTotal), `${t.payables.length} people · incl. agreed interest`, payableTotal > 0 ? 'text-loss' : 'text-ink')}
         {kpi('Due in 90 days', M(soon.value), `${soon.items.length} expected`)}
       </div>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
-        <DonutPanel title="By person" subtitle="Share of what you are owed, incl. agreed interest" slices={byPerson} centreLabel="Owed" />
+        <DonutPanel title="By person" subtitle="Share of personal-ledger balances, incl. agreed interest" slices={byPerson} centreLabel="Ledger" />
         <BarsPanel
           title="Principal vs interest"
           subtitle="Amount lent and the interest agreed on it, per person"

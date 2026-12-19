@@ -25,7 +25,7 @@ export interface NavItem {
 const starts = (...prefixes: string[]) => (p: string) => prefixes.some((x) => p === x || p.startsWith(x + '/'));
 
 export const NAV: Record<string, NavItem> = {
-  overview: { key: 'overview', label: 'Dashboard', href: '/dashboard', icon: LayoutGrid, match: (p) => p === '/dashboard' || p === '/dashboard/chart' },
+  overview: { key: 'overview', label: 'Dashboard', href: '/dashboard', icon: LayoutGrid, match: (p) => p === '/dashboard' || p === '/dashboard/chart' || p === '/dashboard/details' },
   performance: { key: 'performance', label: 'Performance', href: '/performance', icon: LineChart, match: starts('/performance') },
   portfolio: {
     key: 'portfolio',
@@ -36,7 +36,7 @@ export const NAV: Record<string, NavItem> = {
     match: (p) => starts('/portfolio')(p) && !starts('/portfolio/loans')(p),
   },
   loans: { key: 'loans', label: 'Loans', href: '/portfolio/loans', icon: Landmark, match: starts('/portfolio/loans') },
-  receivables: { key: 'receivables', label: 'Receivables', href: '/portfolio/receivables', icon: HandCoins, match: starts('/portfolio/receivables') },
+  receivables: { key: 'receivables', label: 'Personal Ledger', href: '/portfolio/personal-ledger', icon: HandCoins, match: starts('/portfolio/personal-ledger') },
   budget: { key: 'budget', label: 'Budget', href: '/budget', icon: Wallet, match: starts('/budget') },
   subscriptions: { key: 'subscriptions', label: 'Subscriptions', href: '/subscriptions', icon: Repeat, match: starts('/subscriptions', '/transactions/subscriptions') },
   upcoming: { key: 'upcoming', label: 'Upcoming', href: '/upcoming', icon: CalendarDays, match: starts('/upcoming') },
@@ -70,9 +70,10 @@ export const SEARCH_EXTRA: { label: string; href: string; group: string }[] = [
   { label: 'Other investments', href: '/portfolio/investments', group: 'Portfolio' },
   { label: 'Cash & bank', href: '/portfolio/bank-balances', group: 'Portfolio' },
   { label: 'Retirement (EPF + NPS)', href: '/portfolio/provident-fund', group: 'Portfolio' },
-  { label: 'Receivables', href: '/portfolio/receivables', group: 'Portfolio' },
+  { label: 'Personal Ledger', href: '/portfolio/personal-ledger', group: 'Portfolio' },
   { label: 'Properties', href: '/portfolio/properties', group: 'Portfolio' },
   { label: 'Monthly snapshots', href: '/performance/snapshots', group: 'Performance' },
   { label: 'AI analysis', href: '/data/analysis', group: 'Imports & data' },
+  { label: 'Dashboard details', href: '/dashboard/details', group: 'Dashboard' },
   { label: 'Net worth chart', href: '/dashboard/chart', group: 'Dashboard' },
 ];

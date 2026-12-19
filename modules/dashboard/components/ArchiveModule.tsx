@@ -450,7 +450,7 @@ export function ArchiveModule() {
                 </div>
                 <div className="flex items-center gap-1">
                   <ArrowUpRight className="w-3 h-3 text-gain" />
-                  <span>Receivables</span>
+                  <span>Personal Ledger</span>
                 </div>
                 <div className="flex items-center gap-1">
                   <RefreshCw className="w-3 h-3 text-muted" />

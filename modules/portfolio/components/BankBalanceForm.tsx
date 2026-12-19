@@ -21,8 +21,10 @@ export function BankBalanceForm({
   isSaving = false,
   isReceivable = false,
 }: BankBalanceFormProps) {
-  // Determine if this is a receivable (check prop or tags)
-  const isReceivableForm = isReceivable || initialData?.tags?.includes('receivable') || false;
+  const [entryType, setEntryType] = useState<'receivable' | 'payable'>(
+    initialData?.tags?.includes('payable') ? 'payable' : 'receivable'
+  );
+  const isReceivableForm = isReceivable ? entryType === 'receivable' : initialData?.tags?.includes('receivable') || false;
   
   // Determine initial currency - use originalCurrency if available, otherwise currency, default to INR
   const initialCurrency = (initialData?.originalCurrency || initialData?.currency || 'INR') as Currency;
@@ -47,6 +49,12 @@ export function BankBalanceForm({
     issueDate: initialData?.issueDate ? initialData.issueDate.split('T')[0] : '',
     dueDate: initialData?.dueDate ? initialData.dueDate.split('T')[0] : '',
     interestRate: initialData?.interestRate || undefined,
+    settledAmount:
+      initialData?.settledAmount != null
+        ? initialCurrency === 'INR'
+          ? initialData.settledAmount
+          : convertFromINR(initialData.settledAmount, initialCurrency)
+        : undefined,
     tags: initialData?.tags || [],
   });
 
@@ -75,7 +83,10 @@ export function BankBalanceForm({
       return null;
     }
 
-    const principal = inrConvertedValue;
+    const settledAmount = formData.settledAmount ?? 0;
+    const settledAmountINR =
+      selectedCurrency === 'INR' ? settledAmount : convertToINR(settledAmount, selectedCurrency);
+    const principal = Math.max(0, inrConvertedValue - settledAmountINR);
     const principalOriginal = selectedCurrency === 'INR' ? inputAmount : convertFromINR(principal, selectedCurrency);
     
     // If no interest rate or issue date, return just the principal (Expected Total = Amount Given)
@@ -128,7 +139,7 @@ export function BankBalanceForm({
       currency: selectedCurrency,
       hasInterest: true,
     };
-  }, [isReceivableForm, formData.interestRate, formData.issueDate, formData.dueDate, inrConvertedValue, selectedCurrency, inputAmount]);
+  }, [isReceivableForm, formData.interestRate, formData.issueDate, formData.dueDate, formData.settledAmount, inrConvertedValue, selectedCurrency, inputAmount]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -137,6 +148,12 @@ export function BankBalanceForm({
     
     // Always store balance in INR for calculations
     const balanceInINR = currency === 'INR' ? originalAmount : convertToINR(originalAmount, currency);
+    const settledAmountInINR =
+      formData.settledAmount == null
+        ? undefined
+        : currency === 'INR'
+          ? formData.settledAmount
+          : convertToINR(formData.settledAmount, currency);
 
     const bankBalanceData: BankBalance = {
       id: initialData?.id || `bb-${Date.now()}`,
@@ -160,7 +177,10 @@ export function BankBalanceForm({
       issueDate: formData.issueDate ? new Date(formData.issueDate).toISOString() : undefined,
       dueDate: formData.dueDate ? new Date(formData.dueDate).toISOString() : undefined,
       interestRate: formData.interestRate,
-      tags: formData.tags,
+      settledAmount: settledAmountInINR,
+      tags: isReceivable
+        ? [...(formData.tags || []).filter((tag) => tag !== 'receivable' && tag !== 'payable'), entryType]
+        : formData.tags,
     };
     onSave(bankBalanceData);
   };
@@ -187,10 +207,23 @@ export function BankBalanceForm({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
+      {isReceivable && (
+        <div>
+          <label className="block text-sm font-medium mb-1">Entry Type *</label>
+          <select
+            required
+            value={entryType}
+            onChange={(e) => setEntryType(e.target.value as 'receivable' | 'payable')}
+            className="w-full px-3 py-2 border rounded-lg">
+            <option value="receivable">Receivable — someone owes me</option>
+            <option value="payable">Payable — I owe someone</option>
+          </select>
+        </div>
+      )}
       <div className="grid grid-cols-2 gap-4">
         <div>
           <label className="block text-sm font-medium mb-1">
-            {isReceivableForm ? 'Debtor Name' : 'Bank Name'} *
+            {isReceivable ? 'Person / Company' : 'Bank Name'} *
           </label>
           <input
             type="text"
@@ -200,11 +233,11 @@ export function BankBalanceForm({
               setFormData({ ...formData, bankName: e.target.value })
             }
             className="w-full px-3 py-2 border rounded-lg"
-            placeholder={isReceivableForm ? "e.g., John Doe, ABC Company" : "e.g., HDFC Bank, SBI"}
+            placeholder={isReceivable ? "e.g., John Doe, ABC Company" : "e.g., HDFC Bank, SBI"}
           />
         </div>
 
-        {!isReceivableForm && (
+        {!isReceivable && (
           <div>
             <label className="block text-sm font-medium mb-1">
               Account Number
@@ -265,7 +298,7 @@ export function BankBalanceForm({
 
         <div>
           <label className="block text-sm font-medium mb-1">
-            {isReceivableForm ? 'Amount Given' : 'Balance'} ({getCurrencySymbol(selectedCurrency)}) *
+            {isReceivableForm ? 'Amount Given' : isReceivable ? 'Amount Owed' : 'Balance'} ({getCurrencySymbol(selectedCurrency)}) *
           </label>
           <div className="relative">
             <input
@@ -282,6 +315,7 @@ export function BankBalanceForm({
               <div className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-muted bg-tile px-2 py-1 rounded border border-divider whitespace-nowrap">
                 ≈ ₹{inrConvertedValue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </div>
+
             )}
           </div>
           {conversionRateText && (
@@ -290,6 +324,32 @@ export function BankBalanceForm({
             </p>
           )}
         </div>
+
+        {isReceivable && (
+          <div>
+            <label className="block text-sm font-medium mb-1">
+              {isReceivableForm ? 'Amount Received' : 'Amount Paid'} ({getCurrencySymbol(selectedCurrency)})
+            </label>
+            <input
+              type="number"
+              step="0.01"
+              min="0"
+              max={inputAmount}
+              value={formData.settledAmount ?? ''}
+              onChange={(e) =>
+                setFormData({
+                  ...formData,
+                  settledAmount: e.target.value === '' ? undefined : parseFloat(e.target.value),
+                })
+              }
+              className="w-full px-3 py-2 border rounded-lg"
+              placeholder="0.00"
+            />
+            <p className="text-xs text-muted mt-1">
+              Outstanding: {getCurrencySymbol(selectedCurrency)} {Math.max(0, inputAmount - (formData.settledAmount ?? 0)).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+            </p>
+          </div>
+        )}
 
         <div>
           <label className="block text-sm font-medium mb-1">Currency *</label>
@@ -336,8 +396,8 @@ export function BankBalanceForm({
           </select>
         </div>
 
-        {/* Receivables-specific fields */}
-        {isReceivableForm && (
+        {/* Personal-ledger fields */}
+        {(isReceivable || isReceivableForm) && (
           <>
             <div>
               <label className="block text-sm font-medium mb-1">

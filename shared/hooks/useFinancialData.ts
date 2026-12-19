@@ -5,7 +5,7 @@ import { useMemo } from "react";
 import { Transaction, FinancialSummary } from "@/shared/types";
 
 export function useFinancialData() {
-  const { data: transactions = [], isLoading: isLoadingTransactions } = useQuery<Transaction[]>({
+  const { data: transactions = [], isLoading: isLoadingTransactions, isError: transactionsError } = useQuery<Transaction[]>({
     queryKey: ["transactions"],
     queryFn: async () => {
       const response = await fetch("/api/transactions");
@@ -30,6 +30,7 @@ export function useFinancialData() {
 
   return {
     transactions,
+    transactionsError,
     summary: summary || {
       totalIncome: 0,
       totalExpenses: 0,

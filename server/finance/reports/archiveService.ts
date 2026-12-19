@@ -129,6 +129,7 @@ export async function captureSnapshot(
     totalProperties: 0,
     totalBankBalances: 0,
     totalReceivables: 0,
+    totalPayables: 0,
     totalStocks: 0,
     totalMutualFunds: 0,
     totalPPF: 0,

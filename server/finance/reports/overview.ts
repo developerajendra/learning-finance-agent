@@ -32,13 +32,17 @@ export async function getPortfolioOverview(userId: string) {
   // Same inclusion and valuation rules as the dashboard (usePortfolioData), so chat and web agree
   const published = portfolio.bankBalances.filter((b) => b.isPublished && !isSettledReceivable(b));
   const receivables = published.filter((b) => b.tags?.includes("receivable"));
-  const bankBalances = published.filter((b) => !b.tags?.includes("receivable") && b.status !== "closed");
+  const payables = published.filter((b) => b.tags?.includes("payable"));
+  const bankBalances = published.filter(
+    (b) => !b.tags?.includes("receivable") && !b.tags?.includes("payable") && b.status !== "closed"
+  );
 
   const totalInvestments = sumMoney(investments.map(getCurrentInvestmentValue));
   const totalLoans = sumMoney(loans.map((l) => l.outstandingAmount));
   const totalProperties = sumMoney(properties.map((p) => p.currentValue || p.purchasePrice || 0));
   const totalBankBalances = sumMoney(bankBalances.map((b) => b.balance || 0));
   const totalReceivables = sumMoney(receivables.map((b) => receivableExpected(b).total));
+  const totalPayables = sumMoney(payables.map((b) => receivableExpected(b).total));
   const totalStocks = sumMoney(stocks.map((s) => (s.last_price || 0) * (s.quantity || 0)));
   const totalMutualFunds = sumMoney(mutualFunds.map((m) => (m.last_price || 0) * (m.quantity || 0)));
   const totalProvidentFund = sumMoney(ppfAccounts.map((p) => p.grandTotal || 0));
@@ -54,11 +58,12 @@ export async function getPortfolioOverview(userId: string) {
       properties: totalProperties,
       bankBalances: totalBankBalances,
       receivables: totalReceivables,
+      payables: totalPayables,
       stocks: totalStocks,
       mutualFunds: totalMutualFunds,
       providentFund: totalProvidentFund,
       assets: totalAssets,
-      netWorth: sumMoney([totalAssets, -totalLoans]),
+      netWorth: sumMoney([totalAssets, -totalLoans, -totalPayables]),
     },
     counts: {
       investments: investments.length,
