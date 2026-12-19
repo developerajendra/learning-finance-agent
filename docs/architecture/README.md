@@ -91,6 +91,7 @@ Meta ──POST (signed)──▶ /api/webhooks/whatsapp
    3 per-sender rate limit (DB fixed window)
    4 200 OK
    5 waitUntil: claim (conditional UPDATE) → orchestrator → [tx: mark processed + queue reply] → send
+/api/jobs/snapshots (daily Vercel Cron, Bearer CRON_SECRET) stores every user's running-month financial snapshot, so the last run of a month is its month-end capture
 /api/jobs/whatsapp (cron/Bearer CRON_SECRET) sweeps: unprocessed, failed-with-backoff, stale locks, unsent replies
 ```
 

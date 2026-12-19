@@ -15,57 +15,28 @@ import * as ppfAccountRepo from "@/server/db/repositories/ppfAccountRepository";
 import * as loanSnapshotRepo from "@/server/db/repositories/loanSnapshotRepository";
 import { getInvestmentValueAtDate } from "@/shared/utils/investmentValue";
 import { isSettledReceivable } from "@/shared/utils/receivables";
-import type {
-  Investment,
-  Loan,
-  BankBalance,
-  FinancialSnapshot,
-} from "@/shared/types";
+import { effectiveLoanStart, loanClosedAt, loanOutstandingAt } from "@/shared/utils/loanSchedule";
+import { isLockedInvestment, SNAPSHOT_CALC_VERSION } from "@/shared/utils/liquidity";
+import type { BankBalance, FinancialSnapshot } from "@/shared/types";
 
-async function getLoanOutstandingAtDate(userId: string, loan: Loan, asOfDate: Date): Promise<number> {
-  const start = new Date(loan.startDate);
-  if (asOfDate < start) return 0;
-  if (loan.status !== "active") return 0;
-
-  const asOfYear = asOfDate.getFullYear();
-  const asOfMonth = asOfDate.getMonth() + 1;
-  const snapshot = await loanSnapshotRepo.findByLoanAndMonth(userId, loan.id, asOfYear, asOfMonth);
-  if (snapshot) {
-    return snapshot.outstandingAmount;
-  }
-
-  const now = new Date();
-  const daysDiff = Math.floor(
-    (now.getTime() - asOfDate.getTime()) / (1000 * 60 * 60 * 24)
-  );
-  if (daysDiff <= 45 && daysDiff >= -31) {
-    const latest = await loanSnapshotRepo.findLatest(userId, loan.id);
-    return latest ? latest.outstandingAmount : loan.outstandingAmount;
-  }
-
-  const monthsElapsed = Math.max(
-    0,
-    (asOfDate.getFullYear() - start.getFullYear()) * 12 +
-      (asOfDate.getMonth() - start.getMonth())
-  );
-  const tenureMonths = Math.max(1, loan.tenureMonths);
-  if (monthsElapsed >= tenureMonths) return 0;
-
-  const remaining =
-    loan.principalAmount * (1 - monthsElapsed / tenureMonths);
-  return Math.max(0, Math.round(remaining * 100) / 100);
-}
+/** A snapshot calculated this long after its period ended reflects later values for undated records. */
+const ESTIMATE_AFTER_DAYS = 7;
 
 export async function calculateSnapshotAsOfDate(
   userId: string,
   year: number,
   month?: number
 ): Promise<Partial<FinancialSnapshot>> {
-  const asOfDate =
+  const periodEnd =
     month !== undefined
       ? new Date(year, month, 0)
       : new Date(year, 11, 31);
-  asOfDate.setHours(23, 59, 59, 999);
+  periodEnd.setHours(23, 59, 59, 999);
+  const now = new Date();
+  // A period still in progress is valued as of now, not at its future end
+  const asOfDate = periodEnd > now ? now : periodEnd;
+  // Holdings, balances, EPF and property values have no history, so a late calculation uses later values
+  const isEstimated = now.getTime() - periodEnd.getTime() > ESTIMATE_AFTER_DAYS * 864e5;
 
   const monthEnd = new Date(asOfDate.getTime());
 
@@ -88,6 +59,7 @@ export async function calculateSnapshotAsOfDate(
     mutualFundRepo.findByUserId(userId),
     ppfAccountRepo.findByUserId(userId),
   ]);
+  const loanStatements = await loanSnapshotRepo.findByUserId(userId);
 
   const bankBalances = allBankBalances.filter((bb) => !isSettledReceivable(bb, asOfDate));
 
@@ -106,12 +78,15 @@ export async function calculateSnapshotAsOfDate(
     0
   );
 
-  const filteredLoans = allLoans.filter(
-    (l) => l.isPublished && l.status === "active" && new Date(l.startDate) <= asOfDate
-  );
+  // Closed loans still count for the months before they closed
+  const filteredLoans = allLoans.filter((l) => {
+    if (!l.isPublished || effectiveLoanStart(l, loanStatements.filter((st) => st.loanId === l.id)) > asOfDate) return false;
+    const closedAt = loanClosedAt(l);
+    return !closedAt || closedAt > asOfDate;
+  });
 
-  const loanOutstandingAmounts = await Promise.all(
-    filteredLoans.map((loan) => getLoanOutstandingAtDate(userId, loan, asOfDate))
+  const loanOutstandingAmounts = filteredLoans.map(
+    (loan) => loanOutstandingAt(loan, asOfDate, loanStatements.filter((st) => st.loanId === loan.id)).amount
   );
   const totalLoans = loanOutstandingAmounts.reduce((sum, amount) => sum + amount, 0);
 
@@ -163,12 +138,19 @@ export async function calculateSnapshotAsOfDate(
       0
     ) ?? 0;
   const totalPPF = ppfAccounts.reduce((sum, a) => sum + (a.grandTotal || 0), 0);
+  // Cost basis only means something when the holdings are the period-end holdings
+  const marketCost = isEstimated
+    ? null
+    : [...(allStocks ?? []), ...(allMutualFunds ?? [])].reduce(
+        (sum, h) => sum + ((h.average_price || 0) * (h.quantity || 0)),
+        0
+      );
 
   const fixedAssetsFromInvestments = filteredInvestments
-    .filter((inv) => inv.assetType === "fixed")
+    .filter(isLockedInvestment)
     .reduce((sum, inv) => sum + getInvestmentValueAtDate(inv, asOfDate), 0);
   const liquidAssetsFromInvestments = filteredInvestments
-    .filter((inv) => inv.assetType !== "fixed")
+    .filter((inv) => !isLockedInvestment(inv))
     .reduce((sum, inv) => sum + getInvestmentValueAtDate(inv, asOfDate), 0);
 
   const fixedAssetsFromProperties = filteredProperties
@@ -214,14 +196,14 @@ export async function calculateSnapshotAsOfDate(
     0
   );
 
+  // EPF passbook balances are locked until retirement
   const totalFixedAssets =
-    fixedAssetsFromInvestments + fixedAssetsFromProperties + fixedAssetsFromBankBalances;
+    fixedAssetsFromInvestments + fixedAssetsFromProperties + fixedAssetsFromBankBalances + totalPPF;
   const totalLiquidAssets =
     liquidAssetsFromInvestments +
     liquidAssetsFromProperties +
     totalStocks +
     totalMutualFunds +
-    totalPPF +
     liquidAssetsFromBankBalances;
 
   const netWorth = totalFixedAssets + totalLiquidAssets - totalLoans;
@@ -304,6 +286,9 @@ export async function calculateSnapshotAsOfDate(
     loanBreakdown,
     propertyBreakdown,
     categoryBreakdown,
+    isEstimated,
+    calcVersion: SNAPSHOT_CALC_VERSION,
+    marketCost,
   };
 }
 

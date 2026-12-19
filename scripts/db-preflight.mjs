@@ -103,8 +103,12 @@ const pending = local.filter((m) => m.when > last);
 // Objects created earlier in the same run count as existing for later statements.
 const willCreateTables = new Set();
 const willAddColumns = new Map();
+// Tables a pending DELETE cleans up first (e.g. removing duplicates before a unique index)
+const willDeleteFrom = new Set();
 for (const m of pending) {
-  for (const stmt of m.statements) {
+  for (const raw of m.statements) {
+    // Leading "-- comment" lines don't change what the statement does
+    const stmt = raw.replace(/^(\s*--[^\n]*\n)+/, "").trim();
     let r;
     if ((r = stmt.match(/^CREATE TABLE\s+`([^`]+)`/i))) {
       if (tables.has(r[1])) problems.push(`${m.tag}: table ${r[1]} already exists.`);
@@ -118,13 +122,16 @@ for (const m of pending) {
         if (Number(n) > 0) problems.push(`${m.tag}: ${table}.${col} is NOT NULL without a default and the table has ${n} rows.`);
       }
       willAddColumns.set(table, new Set([...(willAddColumns.get(table) ?? []), col]));
-    } else if ((r = stmt.match(/^CREATE\s+(UNIQUE\s+)?INDEX\s+`([^`]+)`\s+ON\s+`([^`]+)`\s*\(([^)]+)\)/i))) {
+    } else if ((r = stmt.match(/^CREATE\s+(UNIQUE\s+)?INDEX\s+`([^`]+)`\s+ON\s+`([^`]+)`\s*\((.+)\)\s*;?$/is))) {
       const [, unique, name, table, colList] = r;
       if (indexes.has(name)) problems.push(`${m.tag}: index ${name} already exists.`);
-      const cols = colList.split(",").map((c) => c.trim().replace(/`/g, ""));
+      const parts = colList.split(/,(?![^(]*\))/).map((c) => c.trim());
+      const cols = parts.map((c) => c.replace(/`/g, ""));
+      const plain = parts.every((c) => /^`?[A-Za-z_][A-Za-z0-9_]*`?$/.test(c));
       const newCols = willAddColumns.get(table) ?? new Set();
+      if (unique && !plain) warnings.push(`${m.tag}: unique index ${name} uses expressions; duplicates are not pre-checked.`);
       // Columns added in this run are NULL on every existing row, and NULLs never collide.
-      if (unique && tables.has(table) && !cols.some((c) => newCols.has(c))) {
+      if (unique && plain && tables.has(table) && !willDeleteFrom.has(table) && !cols.some((c) => newCols.has(c))) {
         const list = cols.map(ident).join(", ");
         const [{ n }] = await q(
           `SELECT count(*) AS n FROM (SELECT 1 FROM ${ident(table)} WHERE ${cols.map((c) => `${ident(c)} IS NOT NULL`).join(" AND ")} GROUP BY ${list} HAVING count(*) > 1)`,
@@ -132,6 +139,7 @@ for (const m of pending) {
         if (Number(n) > 0) problems.push(`${m.tag}: ${n} duplicate (${cols.join(", ")}) groups in ${table} would break unique index ${name}.`);
       }
     } else if (/^\s*(DROP|DELETE|UPDATE|INSERT|PRAGMA)\b/i.test(stmt) || /__new_|RENAME/i.test(stmt)) {
+      if ((r = stmt.match(/^DELETE\s+FROM\s+`([^`]+)`/i))) willDeleteFrom.add(r[1]);
       warnings.push(`${m.tag}: contains a non-additive statement: ${stmt.split("\n")[0].slice(0, 100)}`);
     }
   }

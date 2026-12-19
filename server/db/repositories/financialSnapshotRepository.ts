@@ -31,6 +31,9 @@ function toAppModel(row: SnapshotRow): FinancialSnapshot {
     loanBreakdown: row.loanBreakdown ?? {},
     propertyBreakdown: row.propertyBreakdown ?? {},
     categoryBreakdown: row.categoryBreakdown ?? {},
+    isEstimated: row.isEstimated,
+    calcVersion: row.calcVersion,
+    marketCost: row.marketCost,
     createdAt: row.createdAt ?? new Date().toISOString(),
     updatedAt: row.updatedAt ?? new Date().toISOString(),
   };
@@ -72,34 +75,52 @@ export async function findByYear(userId: string, year: number): Promise<Financia
     });
 }
 
-export async function upsert(userId: string, data: FinancialSnapshot): Promise<FinancialSnapshot> {
-  const existing = await findByYearMonth(userId, data.year, data.month);
-  const now = new Date().toISOString();
+const isUniqueViolation = (error: unknown) => {
+  for (let e: unknown = error, depth = 0; e && depth < 5; e = (e as { cause?: unknown }).cause, depth++) {
+    if (/UNIQUE constraint failed/i.test(e instanceof Error ? e.message : String(e))) return true;
+  }
+  return false;
+};
 
+function rowValues(userId: string, data: FinancialSnapshot) {
+  const { id: _id, createdAt: _createdAt, ...rest } = data;
+  return {
+    ...rest,
+    userId,
+    month: data.month ?? null,
+    isEstimated: data.isEstimated ?? false,
+    calcVersion: data.calcVersion ?? 1,
+    marketCost: data.marketCost ?? null,
+    investmentBreakdown: data.investmentBreakdown ?? null,
+    loanBreakdown: data.loanBreakdown ?? null,
+    propertyBreakdown: data.propertyBreakdown ?? null,
+    categoryBreakdown: data.categoryBreakdown ?? null,
+  };
+}
+
+/**
+ * Insert or recalculate a period's snapshot. A recalculation keeps the row's id and createdAt
+ * (when it was first captured). A concurrent insert for the same period becomes an update.
+ */
+export async function upsert(userId: string, data: FinancialSnapshot): Promise<FinancialSnapshot> {
+  const now = new Date().toISOString();
+  const update = (id: string) =>
+    db.update(financialSnapshots)
+      .set({ ...rowValues(userId, data), updatedAt: now })
+      .where(and(eq(financialSnapshots.userId, userId), eq(financialSnapshots.id, id)));
+
+  const existing = await findByYearMonth(userId, data.year, data.month);
   if (existing) {
-    await db.update(financialSnapshots)
-      .set({
-        ...data,
-        userId,
-        month: data.month ?? null,
-        investmentBreakdown: data.investmentBreakdown ?? null,
-        loanBreakdown: data.loanBreakdown ?? null,
-        propertyBreakdown: data.propertyBreakdown ?? null,
-        categoryBreakdown: data.categoryBreakdown ?? null,
-        updatedAt: now,
-      })
-      .where(and(eq(financialSnapshots.userId, userId), eq(financialSnapshots.id, existing.id)));
+    await update(existing.id);
   } else {
-    await db.insert(financialSnapshots)
-      .values({
-        ...data,
-        userId,
-        month: data.month ?? null,
-        investmentBreakdown: data.investmentBreakdown ?? null,
-        loanBreakdown: data.loanBreakdown ?? null,
-        propertyBreakdown: data.propertyBreakdown ?? null,
-        categoryBreakdown: data.categoryBreakdown ?? null,
-      });
+    try {
+      await db.insert(financialSnapshots).values({ ...rowValues(userId, data), id: data.id, createdAt: now, updatedAt: now });
+    } catch (error) {
+      if (!isUniqueViolation(error)) throw error;
+      const raced = await findByYearMonth(userId, data.year, data.month);
+      if (!raced) throw error;
+      await update(raced.id);
+    }
   }
   return findByYearMonth(userId, data.year, data.month) as Promise<FinancialSnapshot>;
 }

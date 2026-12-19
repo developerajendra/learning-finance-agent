@@ -5,6 +5,7 @@ import { useMemo } from 'react';
 import type { Investment, Loan, Property, BankBalance, PPFAccount } from '@/shared/types';
 import { getCurrentInvestmentValue } from '@/shared/utils/investmentValue';
 import { isSettledReceivable } from '@/shared/utils/receivables';
+import { isLockedInvestment } from '@/shared/utils/liquidity';
 
 export interface PortfolioSnapshot {
   investments: Investment[];
@@ -114,7 +115,7 @@ export function usePortfolioData() {
   const fixedAssetsFromInvestments = useMemo(
     () =>
       activeInvestments.reduce(
-        (sum, inv) => sum + (inv.assetType === 'fixed' ? getCurrentInvestmentValue(inv) : 0),
+        (sum, inv) => sum + (isLockedInvestment(inv) ? getCurrentInvestmentValue(inv) : 0),
         0
       ),
     [activeInvestments]
@@ -137,12 +138,13 @@ export function usePortfolioData() {
     [bankBalances]
   );
 
-  const totalFixedAssets = fixedAssetsFromInvestments + fixedAssetsFromProperties + fixedAssetsFromBankBalances;
+  // EPF passbook balances are locked until retirement (same classification as stored snapshots)
+  const totalFixedAssets = fixedAssetsFromInvestments + fixedAssetsFromProperties + fixedAssetsFromBankBalances + totalPPF;
 
   const liquidAssetsFromInvestments = useMemo(
     () =>
       activeInvestments.reduce(
-        (sum, inv) => sum + (inv.assetType === 'fixed' ? 0 : getCurrentInvestmentValue(inv)),
+        (sum, inv) => sum + (isLockedInvestment(inv) ? 0 : getCurrentInvestmentValue(inv)),
         0
       ),
     [activeInvestments]
@@ -188,7 +190,6 @@ export function usePortfolioData() {
     liquidAssetsFromProperties +
     totalStocks +
     totalMutualFunds +
-    totalPPF +
     liquidAssetsFromBankBalances;
 
   const totalAssetsFromCategories = totalFixedAssets + totalLiquidAssets;
@@ -222,6 +223,9 @@ export function usePortfolioData() {
     isLoading,
     investments,
     loans,
+    /** every record incl. closed ones — history and period attribution need them */
+    allInvestments,
+    allLoans,
     properties,
     stocksData,
     mutualFundsData,

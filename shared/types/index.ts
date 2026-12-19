@@ -103,6 +103,12 @@ export interface Loan {
   isPublished: boolean; // Draft (false) or Published (true)
   createdAt: string;
   updatedAt: string;
+  /** Latest monthly statement up to the current month (set by the portfolio snapshot API) */
+  latestStatement?: { year: number; month: number; outstandingAmount: number; emiAmount: number };
+  /** Month of the earliest statement (set by the portfolio snapshot API) */
+  firstStatement?: { year: number; month: number };
+  /** Where outstandingAmount came from: the latest statement, or the loan record itself */
+  outstandingSource?: "statement" | "record";
 }
 
 export interface LoanMonthlySnapshot {
@@ -236,7 +242,14 @@ export interface FinancialSnapshot {
   loanBreakdown: Record<string, number>;
   propertyBreakdown: Record<string, number>;
   categoryBreakdown: Record<string, number>;
-  
+
+  /** Calculated more than a week after the period ended: undated records carry later values */
+  isEstimated?: boolean;
+  /** 1 = EPF and PPF/NPS records may sit in liquid assets; 2 = always locked (fixed) */
+  calcVersion?: number;
+  /** Cost basis of market holdings at the period end; null when not measured */
+  marketCost?: number | null;
+
   createdAt: string;
   updatedAt: string;
 }

@@ -43,6 +43,13 @@
       "when": 1791117169291,
       "tag": "0005_investment_compounding_months",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1791211496269,
+      "tag": "0006_financial_snapshot_provenance",
+      "breakpoints": true
     }
   ]
 }

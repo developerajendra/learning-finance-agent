@@ -2,11 +2,21 @@
   "framework": "nextjs",
   "buildCommand": "npm run build",
   "installCommand": "npm install",
-  "regions": ["bom1"],
-  "alias": ["rajendra-finance-ai.vercel.app"],
+  "regions": [
+    "bom1"
+  ],
+  "alias": [
+    "rajendra-finance-ai.vercel.app"
+  ],
   "functions": {
     "app/api/**": {
       "maxDuration": 60
     }
-  }
+  },
+  "crons": [
+    {
+      "path": "/api/jobs/snapshots",
+      "schedule": "0 18 * * *"
+    }
+  ]
 }

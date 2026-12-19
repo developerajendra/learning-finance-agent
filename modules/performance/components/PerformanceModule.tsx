@@ -1,11 +1,12 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { Suspense, useMemo, useState } from 'react';
 import { cn } from '@/shared/utils/cn';
 import { Dot, EmptyState, LinkButton, PageHeader, Panel, PanelHeader, Segmented, Skeleton } from '@/shared/components/ui';
 import { useMoney, fmtDate, monthShort } from '@/shared/hooks/useMoney';
 import { usePortfolioTotals } from '@/shared/hooks/usePortfolioTotals';
 import { useSnapshots, snapshotClasses } from '@/shared/hooks/useSnapshots';
+import { PeriodReconciliation } from './PeriodReconciliation';
 
 /** Classes as stored in month-end snapshots (PPF records sit with deposits; EPF separate). */
 const SERIES = [
@@ -150,6 +151,10 @@ export function PerformanceModule() {
         actions={<LinkButton href="/performance/snapshots" variant="secondary">Monthly snapshots</LinkButton>}
         meta={false}
       />
+
+      <Suspense fallback={<Skeleton className="mb-4 h-[260px] w-full" />}>
+        <PeriodReconciliation />
+      </Suspense>
 
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <Segmented value={mode} onChange={(m) => { setMode(m); setSel(null); }} options={['Monthly', 'Yearly']} ariaLabel="Period" />

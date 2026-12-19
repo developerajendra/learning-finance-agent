@@ -6,8 +6,15 @@ tables fail with `no such column` / `no such table` (HTTP 500).
 
 Pending migrations are applied atomically: drizzle sends all pending statements and their
 `__drizzle_migrations` rows to libsql as one batch, so a failure leaves the schema unchanged.
-No existing table is dropped, rebuilt or reset by `0001`–`0005`; they only add tables,
-nullable columns and indexes.
+No existing table is dropped, rebuilt or reset by `0001`–`0006`; they only add tables,
+columns and indexes. `0006` also cleans data before adding a unique index: it deletes
+duplicate `financial_snapshots` rows (keeping the most recently calculated one per user and
+period) and flags snapshots calculated more than 7 days after their period ended as
+estimates. Preflight lists those two statements as warnings; that is expected.
+
+After `0006`, open Performance → Monthly snapshots and press **Recalculate estimates** once,
+so estimated months use the current calculation (PPF/NPS/EPF counted as locked, loan
+balances anchored on statements).
 
 ## Steps
 

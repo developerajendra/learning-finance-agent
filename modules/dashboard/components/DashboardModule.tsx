@@ -119,14 +119,26 @@ export function DashboardModule() {
     ];
   }, [t.ppfAccounts, t.cashAccounts, t.loans, t.properties, stocksMeta]);
 
-  const upcoming90 = events.upcoming.filter((e) => (daysUntil(e.date) ?? 999) <= 90);
+  // Stale or estimated inputs behind today's value, from the same rows as the freshness panel
+  const valuationNotes = useMemo(() => {
+    const notes: string[] = [];
+    if (market > 0 && !stocksMeta?.isAuthenticated) notes.push('Stock and fund prices are cached, not live');
+    for (const r of freshRows) {
+      if (r.label === 'Stocks & mutual funds') continue;
+      if (r.status === 'Estimate' && property > 0) notes.push(`Property is an owner estimate (updated ${r.when})`);
+      else if (r.status === 'Stale' || r.status === 'Partly stale') notes.push(`${r.label} ${r.status.toLowerCase()} · ${r.when.replace(/^Oldest/, 'oldest')}`);
+    }
+    return notes;
+  }, [freshRows, stocksMeta, market, property]);
+
+  const upcoming90 =events.upcoming.filter((e) => (daysUntil(e.date) ?? 999) <= 90);
 
   return (
     <div>
       <h1 className="sr-only">Dashboard</h1>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-        <NetWorthPanel netWorth={t.netWorth} liquidAssets={t.totalLiquidAssets} fixedAssets={t.totalFixedAssets} ppf={t.totalPPF} isLoading={t.isLoading} />
+        <NetWorthPanel valuationNotes={valuationNotes} />
         <AllocationPanel classes={t.classes} assets={t.assets} />
       </div>
 

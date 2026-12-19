@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { sqliteTable, text, integer, real, primaryKey, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 // ─── NextAuth tables ────────────────────────────────────────────────
@@ -250,9 +251,19 @@ export const financialSnapshots = sqliteTable("financial_snapshots", {
   loanBreakdown: text("loan_breakdown", { mode: "json" }).$type<Record<string, number>>(),
   propertyBreakdown: text("property_breakdown", { mode: "json" }).$type<Record<string, number>>(),
   categoryBreakdown: text("category_breakdown", { mode: "json" }).$type<Record<string, number>>(),
+  // Calculated more than a week after the period ended, so undated records (holdings, balances,
+  // EPF, property values) carry later values rather than period-end ones
+  isEstimated: integer("is_estimated", { mode: "boolean" }).notNull().default(false),
+  // 1 = EPF and PPF/NPS records may sit in liquid assets; 2 = they are always locked (fixed)
+  calcVersion: integer("calc_version").notNull().default(1),
+  // Cost basis of market holdings (average price × quantity); null when not measured at period end
+  marketCost: real("market_cost"),
   createdAt: text("created_at").$defaultFn(() => new Date().toISOString()),
   updatedAt: text("updated_at").$defaultFn(() => new Date().toISOString()),
-});
+}, (table) => ({
+  // One snapshot per user and period; a year-end snapshot has no month
+  periodUnique: uniqueIndex("financial_snapshots_user_period_uq").on(table.userId, table.year, sql`coalesce(${table.month}, 0)`),
+}));
 
 export const portfolioCategories = sqliteTable("portfolio_categories", {
   id: text("id").primaryKey(),
