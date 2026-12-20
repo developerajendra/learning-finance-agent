@@ -58,6 +58,17 @@ function freshness(rows: { lastUpdated?: string }[], now: Date, thresholdDays = 
     thresholdDays, staleCount: dates.filter(d => now.getTime() - Date.parse(d) > thresholdDays * 86400000).length };
 }
 
+export function dashboardHealth(t: Awaited<ReturnType<typeof dashboardReport>>["totals"], now: Date) {
+  const dates = { stocks: freshness(t.stocks, now), funds: freshness(t.funds, now),
+    banks: freshness(t.cashAccounts, now, 60),
+    passbooks: freshness(t.ppfAccounts.map(a => ({ lastUpdated: a.lastUpdated || a.extractedAt })), now, 60),
+    propertyEstimates: freshness(t.properties.map(p => ({ lastUpdated: p.updatedAt })), now, 365) };
+  const warnings = debtChecks(t);
+  const loanSources = t.activeLoans.map(l => ({ name: l.name, asOf: l.balanceDate ?? l.updatedAt,
+    source: l.outstandingSource, note: l.outstandingSource === 'record' ? l.changes?.at(-1)?.note : undefined }));
+  return { dates, warnings, loanSources };
+}
+
 // A request owns one valuation. No cross-user cache, and writes invalidate it.
 export function dashboardReader(userId: string, now: Date) {
   let pending: ReturnType<typeof dashboardReport> | undefined;
@@ -65,15 +76,9 @@ export function dashboardReader(userId: string, now: Date) {
     const { months, view, real, target } = args.parse(input);
     const horizon = months ?? (target ? 240 : 12);
     const month = monthKey(now);
-    const report = await (pending ??= dashboardReport(userId));
+    const report = await (pending ??= dashboardReport(userId, now));
     const { totals: t, transactions } = report;
-    const dates = { stocks: freshness(t.stocks, now), funds: freshness(t.funds, now),
-      banks: freshness(t.cashAccounts, now, 60),
-      passbooks: freshness(t.ppfAccounts.map(a => ({ lastUpdated: a.lastUpdated || a.extractedAt })), now, 60),
-      propertyEstimates: freshness(t.properties.map(p => ({ lastUpdated: p.updatedAt })), now, 365) };
-    const warnings = debtChecks(t);
-    const loanSources = t.activeLoans.map(l => ({ name: l.name, asOf: l.balanceDate ?? l.updatedAt,
-      source: l.outstandingSource, note: l.outstandingSource === 'record' ? l.changes?.at(-1)?.note : undefined }));
+    const { dates, warnings, loanSources } = dashboardHealth(t, now);
     switch (name) {
       case 'get_financial_overview': {
         const { currency, totals, counts, breakdown } = verifiedOverview(report);
@@ -97,13 +102,15 @@ export function dashboardReader(userId: string, now: Date) {
           properties: t.properties.map(p => ({ name: p.name, value: p.currentValue || p.purchasePrice })),
           ledger: [...t.receivables, ...t.payables].map(b => ({ name: b.bankName, due: b.dueDate,
             direction: b.tags?.includes('payable') ? 'owe' : 'receive', ...receivableExpected(b) })) };
-      case 'get_loan_analysis':
-        return { months: horizon, loanSources, warnings, outstanding: t.totalLoans, separatePayables: t.totalPayables,
+      case 'get_loan_analysis': {
+        const projected = repaymentSeries(t.activeLoans, horizon)[horizon];
+        return { months: horizon, closingMonth: shift(month, horizon), projected,
+          outstandingToday: t.totalLoans, separatePayables: t.totalPayables, loanSources, warnings,
           monthlyEmi: t.activeLoans.reduce((s, l) => s + (l.outstandingAmount > 0 ? l.emiAmount : 0), 0),
-          projected: repaymentSeries(t.activeLoans, horizon)[horizon],
-          loans: t.activeLoans.map(l => ({ name: l.name, type: l.type, outstanding: l.outstandingAmount,
+          loans: t.activeLoans.map(l => ({ name: l.name, type: l.type, outstandingToday: l.outstandingAmount,
             rate: l.interestRate, emi: l.emiAmount, remainingMonths: remainingPayments(l.outstandingAmount, l.interestRate, l.emiAmount),
             projected: repaymentSeries([l], horizon)[horizon] })) };
+      }
       case 'get_cash_flow_forecast': {
         if (horizon > 12) return { unavailable: 'Cash flow supports up to 12 months.' };
         const events = buildCashEvents({ ...t, transactions, subscriptions: await listSubscriptions(userId) }, horizon);

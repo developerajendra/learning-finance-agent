@@ -1,3 +1,4 @@
+import { netWorthButtons } from "./netWorthButtons";
 import "server-only";
 import { createHmac, timingSafeEqual } from "crypto";
 
@@ -41,11 +42,14 @@ export function parseInboundMessages(payload: unknown): ParsedInboundMessage[] {
       if (!Array.isArray(value?.messages)) continue;
       for (const m of value.messages as Array<Record<string, any>>) {
         if (typeof m?.id !== "string" || typeof m?.from !== "string") continue;
+        // Resolve only our own button IDs. Ignore arbitrary reply titles.
+        const button = m.type === "interactive" && m.interactive?.type === "button_reply"
+          ? netWorthButtons.find(b => b.id === m.interactive.button_reply?.id) : undefined;
         out.push({
           waMessageId: m.id,
           from: normalizePhone(m.from),
-          type: typeof m.type === "string" ? m.type : "unknown",
-          body: m.type === "text" && typeof m.text?.body === "string" ? m.text.body : null,
+          type: button ? "text" : typeof m.type === "string" ? m.type : "unknown",
+          body: button?.title ?? (m.type === "text" && typeof m.text?.body === "string" ? m.text.body : null),
           timestamp: typeof m.timestamp === "string" ? m.timestamp : null,
         });
       }

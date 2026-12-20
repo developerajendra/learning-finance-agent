@@ -130,7 +130,7 @@ export async function processInbound(
     await completeInbound(row.id, row.fromPhone, result.reply, {
       status: "processed",
       userId,
-      result: { conversationId: result.conversationId, actions: result.actions, provider: result.provider },
+      result: { conversationId: result.conversationId, actions: result.actions, provider: result.provider, followUps: result.followUps },
     }, now);
     return "processed";
   } catch (error) {
@@ -156,7 +156,8 @@ export async function sendOutbound(outboundId: string, now = new Date()): Promis
   const row = await waRepo.claimOutbound(outboundId, now, SEND_LOCK_MS);
   if (!row) return "skipped";
   try {
-    const { waMessageId } = await sendTextMessage(row.toPhone, row.body);
+    const buttons = row.inboundId ? await waRepo.getFollowUps(row.inboundId) : [];
+    const { waMessageId } = await sendTextMessage(row.toPhone, row.body, buttons);
     await waRepo.setOutboundStatus(row.id, {
       status: "sent",
       waMessageId,

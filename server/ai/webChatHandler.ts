@@ -39,6 +39,7 @@ export async function webChatPOST(request: NextRequest) {
 
     return NextResponse.json({
       response: result.reply,
+      followUps: result.followUps,
       conversationId: result.conversationId,
       actions: result.actions,
     });

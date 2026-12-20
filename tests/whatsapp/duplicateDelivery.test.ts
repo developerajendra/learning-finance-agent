@@ -148,3 +148,33 @@ describe("duplicate delivery", () => {
     delete process.env.WHATSAPP_RATE_LIMIT_MAX;
   });
 });
+
+it("sends net worth reply buttons and keeps the other button after each selection", async () => {
+  const phone = "919800000090";
+  await linkedUser(phone);
+  const provider = scriptedProvider([]);
+  process.env.WHATSAPP_ACCESS_TOKEN = "test";
+  process.env.WHATSAPP_PHONE_NUMBER_ID = "test";
+  const mock = vi.fn().mockImplementation(async () => new Response(JSON.stringify({ messages: [{ id: crypto.randomUUID() }] })));
+  vi.stubGlobal("fetch", mock);
+  async function exchange(messages: Parameters<typeof acceptInbound>[0]) {
+    const [id] = await acceptInbound(messages);
+    expect(await processInbound(id, { provider })).toBe("processed");
+    const [row] = await db.select().from(whatsappOutboundMessages).where(eq(whatsappOutboundMessages.inboundId, id));
+    expect(await sendOutbound(row.id)).toBe("sent");
+    return JSON.parse(mock.mock.calls.at(-1)![1].body).interactive;
+  }
+  const summary = await exchange([msg("wamid.net", phone, "What’s my net worth?")]);
+  expect(summary.body.text).toContain("Your net worth");
+  expect(summary.body.text).not.toMatch(/Assets by class|Data to check/);
+  const buttons = summary.action.buttons;
+  expect(buttons).toHaveLength(2);
+  for (const { reply } of buttons) {
+    const message = { id: "wamid." + reply.id, from: phone, type: "interactive",
+      interactive: { type: "button_reply", button_reply: { id: reply.id, title: "untrusted" } } };
+    const detail = await exchange(parseInboundMessages({ entry: [{ changes: [{ value: { messages: [message] } }] }] }));
+    expect(detail.body.text).toContain(reply.title);
+    expect(detail.action.buttons).toEqual(buttons.filter((b: typeof buttons[number]) => b.reply.id !== reply.id));
+  }
+  expect(provider.calls).toHaveLength(0);
+});

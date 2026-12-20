@@ -108,10 +108,11 @@ describe("conversation clarification", () => {
     const provider = scriptedProvider([{ text: "Your net worth is ...", toolCalls: [] }]);
     const first = await handleMessage({ userId: user, channel: "web", message: "net worth?" }, { provider });
     await handleMessage({ userId: user, channel: "web", message: "and loans?", conversationId: first.conversationId }, { provider });
-    const secondCallMessages = provider.calls[1].messages;
+    expect(provider.calls).toHaveLength(1);
+    const secondCallMessages = provider.calls[0].messages;
     expect(secondCallMessages.slice(0, 2)).toEqual([
       { role: "user", content: "net worth?" },
-      { role: "assistant", content: "Your net worth is ..." },
+      { role: "assistant", content: first.reply },
     ]);
   });
 });

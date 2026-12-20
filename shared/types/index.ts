@@ -29,6 +29,7 @@ export interface FinancialSummary {
 }
 
 export interface ChatMessage {
+  followUps?: string[];
   id: string;
   role: "user" | "assistant";
   content: string;

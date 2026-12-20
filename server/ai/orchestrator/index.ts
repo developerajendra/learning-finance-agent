@@ -1,4 +1,5 @@
 import "server-only";
+import { netWorthAnswer, netWorthIntent } from "./netWorth";
 import type { LLMProvider, ProviderMessage, ToolCall, ToolResult } from "@/server/ai/contracts";
 import { getProvider } from "@/server/ai/providers";
 import {
@@ -47,6 +48,7 @@ export interface ActionRecord {
 }
 
 export interface OrchestratorOutput {
+  followUps?: string[];
   conversationId: string;
   reply: string;
   actions: ActionRecord[];
@@ -122,7 +124,7 @@ export function parseLegacyActions(text: string): { cleaned: string; calls: Tool
 export async function handleMessage(input: OrchestratorInput, deps: OrchestratorDeps = {}): Promise<OrchestratorOutput> {
   const now = deps.now?.() ?? new Date();
   const today = now.toLocaleDateString("sv-SE", { timeZone: "Asia/Kolkata" });
-  const provider = deps.provider ?? getProvider("chat");
+  let source = { id: "local", model: "cancel" };
   const conversationId = await getOrCreateConversation(input.userId, input.channel, input.conversationId, now);
   const actions: ActionRecord[] = [];
   const confirmations: string[] = [];
@@ -131,12 +133,12 @@ export async function handleMessage(input: OrchestratorInput, deps: Orchestrator
 
   const finish = async (reply: string): Promise<OrchestratorOutput> => {
     await appendExchange(conversationId, input.userId, input.message, reply, {
-      provider: provider.id,
-      model: provider.model,
+      provider: source.id,
+      model: source.model,
       actions,
       ...(input.sourceRef ? { sourceRef: input.sourceRef } : {}),
     }, now);
-    return { conversationId, reply, actions, provider: { id: provider.id, model: provider.model } };
+    return { conversationId, reply, actions, provider: source };
   };
 
   // Deterministic cancel: never needs the model.
@@ -146,6 +148,15 @@ export async function handleMessage(input: OrchestratorInput, deps: Orchestrator
     return finish("Okay, I've cancelled that. Nothing was saved.");
   }
 
+  const intent = netWorthIntent(input.message);
+  if (intent) {
+    source = { id: "dashboard", model: "net-worth" };
+    const answer = await netWorthAnswer(input.userId, now, input.channel === "whatsapp", intent);
+    return { ...await finish(maskAccounts(answer.reply)), followUps: answer.followUps };
+  }
+
+  const provider = deps.provider ?? getProvider("chat");
+  source = { id: provider.id, model: provider.model };
   const history = await recentMessages(conversationId, input.userId);
   const route = routeQuestion(input.message, history.filter(m => m.role === "user").reverse().map(m => m.content), now);
   const toolCtx = { userId: input.userId, channel: input.channel, sourceRef: input.sourceRef, today,

@@ -56,7 +56,8 @@ describe('verified dashboard reads', () => {
     const reader = dashboardReader(user, now);
     const loans = JSON.parse((await reader.query('get_loan_analysis')).content);
     const wealth = JSON.parse((await reader.query('get_net_worth_projection')).content);
-    expect(loans.projected.outstanding).toBe(1205504.29);
+    expect(loans).toMatchObject({ outstandingToday: 2100000, closingMonth: '2027-12',
+      projected: { outstanding: 1205504.29, interest: 108668.29 } });
     expect(wealth.projections[1].debt).toBe(loans.projected.outstanding);
     const provider = scriptedProvider([{ text: 'OK', toolCalls: [] }]);
     const first = await handleMessage({ userId: user, channel: 'whatsapp', message: 'Project my loans for 1 year' }, { provider });
@@ -118,6 +119,7 @@ describe('verified dashboard reads', () => {
 
   it('routes goals, historical questions and follow-ups without creating write calls', () => {
     const route = (text: string, history: string[] = []) => routeQuestion(text, history, now).reads;
+    expect(route('How much will I owe in a year?').get('get_loan_analysis')).toEqual({ months: 12 });
     expect(route('When will I reach ₹5 crore?').get('get_net_worth_projection')).toMatchObject({ target: 50000000 });
     expect(route('Show my public provident fund').has('get_epf_projection')).toBe(false);
     expect(route('What about the optimistic scenario?', ['And 10 years?', 'EPF in 3 years']).get('get_epf_projection')).toMatchObject({ months: 120 });
@@ -126,4 +128,29 @@ describe('verified dashboard reads', () => {
     expect(route('What about 10 years?', ['EPF in 3 years']).get('get_epf_projection')).toMatchObject({ months: 120 });
     expect(route('How much liquid wealth in 6 months?').get('get_net_worth_projection')).toMatchObject({ months: 6, view: 'liquid' });
   });
+});
+
+it('answers net worth and fetches only the selected follow-up without model calls', async () => {
+  const userId = await createUser();
+  await loanService.create(userId, loan);
+  await loanService.create(userId, { ...loan, name: 'Car', type: 'car-loan', outstandingAmount: 1000000 });
+  await bankBalanceService.create(userId, { bankName: 'Savings', accountType: 'other', isPublished: true, balance: 31625577.54 });
+  const provider = scriptedProvider([]);
+  const ask = (message: string, conversationId?: string) =>
+    handleMessage({ userId, channel: 'web', message, conversationId }, { provider });
+  const result = await ask('What’s my net worth?');
+  expect(result.reply).toContain('₹2,95,25,577.54');
+  expect(result.reply).toContain('₹3,16,25,577.54');
+  expect(result.reply).toContain('₹21,00,000');
+  expect(result.reply).toContain('home loan ₹11,00,000');
+  expect(result.reply).toContain('car loan ₹10,00,000');
+  expect(result.reply).not.toMatch(/Assets by class|Data to check/);
+  expect(result.followUps).toEqual(['Assets by class', 'Data to check']);
+  const assets = await ask('Assets by class', result.conversationId);
+  expect(assets.reply).toContain('₹3,16,25,577.54');
+  expect(assets.followUps).toEqual(['Data to check']);
+  const checks = await ask('Data to check', result.conversationId);
+  expect(checks.reply).toContain('Data to check');
+  expect(checks.followUps).toEqual(['Assets by class']);
+  expect(provider.calls).toHaveLength(0);
 });

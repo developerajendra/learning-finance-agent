@@ -1,6 +1,6 @@
 import type { FundDirectory } from '@/shared/utils/projectionFunds';
 import type { Investment, Loan, Property, BankBalance, PPFAccount, ZerodhaStock, ZerodhaMutualFund } from '@/shared/types';
-import { getCurrentInvestmentValue } from '@/shared/utils/investmentValue';
+import { getInvestmentValueAtDate } from '@/shared/utils/investmentValue';
 import { isPersonalLedgerPayable, isSettledReceivable, receivableExpected } from '@/shared/utils/receivables';
 import { isLockedInvestment } from '@/shared/utils/liquidity';
 
@@ -17,7 +17,7 @@ export interface PortfolioSnapshot {
 
 const EMPTY: never[] = [];
 
-export function portfolioData(data?: PortfolioSnapshot, isLoading = false, isError = false) {
+export function portfolioData(data?: PortfolioSnapshot, isLoading = false, isError = false, asOf = new Date()) {
   // Closed records are history: the money now lives in another record, so nothing downstream counts them
   const allInvestments = data?.investments ?? (EMPTY as PortfolioSnapshot['investments']);
   const investments = allInvestments.filter((inv) => inv.status !== 'closed');
@@ -37,8 +37,8 @@ export function portfolioData(data?: PortfolioSnapshot, isLoading = false, isErr
   const stocksData = { stocks };
   const mutualFundsData = { mutualFunds };
 
-  const values = new Map(investments.map(i => [i, getCurrentInvestmentValue(i)]));
-  const currentValue = (investment: Investment) => values.get(investment) ?? getCurrentInvestmentValue(investment);
+  const values = new Map(investments.map(i => [i, getInvestmentValueAtDate(i, asOf)]));
+  const currentValue = (investment: Investment) => values.get(investment) ?? getInvestmentValueAtDate(investment, asOf);
   const totalInvestments = investments.reduce((sum, inv) => sum + currentValue(inv), 0);
   const totalLoans = loans.reduce((sum, loan) => sum + loan.outstandingAmount, 0);
   const totalProperties = properties.reduce((sum, prop) => sum + (prop.currentValue || prop.purchasePrice), 0);

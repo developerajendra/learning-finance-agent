@@ -130,6 +130,13 @@ export async function findOutboundByInbound(inboundIds: string[]): Promise<Outbo
   return db.select().from(whatsappOutboundMessages).where(inArray(whatsappOutboundMessages.inboundId, inboundIds));
 }
 
+export async function getFollowUps(inboundId: string): Promise<string[]> {
+  const [row] = await db.select({ result: whatsappInboundMessages.result }).from(whatsappInboundMessages)
+    .where(eq(whatsappInboundMessages.id, inboundId)).limit(1);
+  const labels = row?.result?.followUps;
+  return Array.isArray(labels) ? labels.filter(label => typeof label === "string") : [];
+}
+
 export async function claimOutbound(id: string, now: Date, lockMs: number): Promise<OutboundMessage | null> {
   const nowIso = now.toISOString();
   const [row] = await db

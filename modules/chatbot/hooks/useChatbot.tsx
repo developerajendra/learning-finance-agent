@@ -17,14 +17,6 @@ function useConversation() {
   const busy = useRef(false);
   const conversation = useRef<string | null>(null);
 
-  function clearMessages() {
-    if (busy.current) return;
-    conversation.current = null;
-    setMessages([]);
-    setInput("");
-    setError("");
-  }
-
   async function send(raw: string) {
     const message = raw.trim();
     if (busy.current || !message) return;
@@ -54,7 +46,7 @@ function useConversation() {
         throw new Error(reason);
       }
       conversation.current = data.conversationId;
-      const answer: ChatMessage = { id: crypto.randomUUID(), role: "assistant", content: data.response, timestamp: new Date() };
+      const answer: ChatMessage = { id: crypto.randomUUID(), role: "assistant", content: data.response, followUps: data.followUps, timestamp: new Date() };
       setMessages(prev => [...prev, answer]);
       if (data.actions?.some((a: { status: string }) => a.status === "saved")) {
         void client.invalidateQueries();
@@ -73,7 +65,7 @@ function useConversation() {
   }
 
   return { isOpen, openChatbot: () => setOpen(true), closeChatbot: () => setOpen(false),
-    messages, input, setInput, error, setError, isLoading, clearMessages, send };
+    messages, input, setInput, error, setError, isLoading, send };
 }
 
 const ChatbotContext = createContext<ReturnType<typeof useConversation> | undefined>(undefined);

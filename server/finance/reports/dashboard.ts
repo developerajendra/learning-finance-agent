@@ -19,7 +19,7 @@ export async function loadDashboard(userId: string) {
   return { snapshot, transactions: records.transactions };
 }
 
-export async function dashboardReport(userId: string) {
+export async function dashboardReport(userId: string, asOf = new Date()) {
   const { snapshot, transactions } = await loadDashboard(userId);
-  return { totals: portfolioTotals(portfolioData(snapshot)), transactions };
+  return { totals: portfolioTotals(portfolioData(snapshot, false, false, asOf)), transactions };
 }
