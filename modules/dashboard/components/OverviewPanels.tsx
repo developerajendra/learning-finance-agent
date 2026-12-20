@@ -28,16 +28,15 @@ export function AllocationPanel({ portfolio, view, onChange }: AllocationProps) 
     { key: 'locked', label: 'Fixed', value: totalFixedAssets },
   ] as const;
   const selected = options.find(o => o.key === view)!;
-  // The split groups PPF with retirement. Combine the same groups in All so switching
-  // views never moves PPF into Other investments.
   const parts = view === 'all' ? [...composition.liquid, ...composition.locked] : composition[view];
   const rows = Object.values(byKey).map(({ key, label, href }) => ({
-    key, label, href: key === 'pf' ? '/portfolio' : href,
+    key, label, href,
     value: parts.reduce((sum, part) => part.key === key ? sum + part.value : sum, 0),
   })).filter(row => Math.abs(row.value) >= 0.005).sort((a, b) => b.value - a.value);
   const reconciled = Math.abs(rows.reduce((sum, row) => sum + row.value, 0) - selected.value) <= 1;
   return (
-    <Panel className="min-w-0">
+    // On wide screens only Net Worth sets the grid row height.
+    <Panel className="min-w-0 lg:flex lg:min-h-0 lg:flex-col lg:self-stretch lg:[contain:size]">
       <PanelHeader title="Allocation" action={<PanelLink href="/portfolio">Portfolio</PanelLink>} />
       {isLoading ? <Skeleton className="h-64 w-full" /> : (
         <>
@@ -72,7 +71,7 @@ export function AllocationPanel({ portfolio, view, onChange }: AllocationProps) 
           ) : rows.length === 0 ? (
             <p className="mt-3 text-sm text-muted">No assets in this group.</p>
           ) : (
-            <ul className="mt-2 space-y-2.5">
+            <ul aria-label="Asset allocation" className="mt-2 space-y-2.5 lg:min-h-0 lg:overflow-y-auto lg:pr-2">
               {rows.map(row => {
                 const share = selected.value > 0 ? row.value / selected.value * 100 : null;
                 return (

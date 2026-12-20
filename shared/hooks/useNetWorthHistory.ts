@@ -25,7 +25,7 @@ export function useNetWorthHistory() {
         cash: t.totalBankBalances,
         property: t.totalProperties,
         receivables: t.totalReceivables,
-        loans: t.totalLoans,
+        loans: t.liabilities,
       },
       assets: t.assets,
       liabilities: t.liabilities,

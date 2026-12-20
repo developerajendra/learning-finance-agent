@@ -8,6 +8,19 @@ import { summarizeTransactions } from "@/server/finance/transactions/service";
 import { sumMoney, toMoney } from "@/shared/utils/money";
 
 describe("safe financial writes", () => {
+  it("saves, changes and clears investment purpose independently of classification", async () => {
+    const user = await createUser();
+    const fields = { name: "Savings", amount: 100, type: "ppf", assetType: "fixed", startDate: "2026-01-01" };
+    const record = await createInvestment(user, { ...fields, purpose: "Retirement" });
+    expect(record.purpose).toBe("Retirement");
+    await updateInvestment(user, record.id, { purpose: "Education" });
+    await updateInvestment(user, record.id, { description: "Updated" });
+    expect((await listInvestments(user))[0]).toMatchObject({ ...fields, purpose: "Education" });
+    await expect(updateInvestment(user, record.id, { purpose: "Invalid" })).rejects.toThrow();
+    await updateInvestment(user, record.id, { purpose: null });
+    expect((await listInvestments(user))[0].purpose).toBeUndefined();
+  });
+
   it("creating a record leaves every existing record untouched", async () => {
     const user = await createUser();
     const a = await createInvestment(user, { name: "A", amount: 100, type: "fd", startDate: "2026-01-01" });
@@ -89,7 +102,7 @@ describe("safe financial writes", () => {
     expect(snaps.map((s) => s.interestRate)).toEqual([8, 9, 9]);
   });
 
-  it("editing a loan outstanding amount updates its latest statement", async () => {
+  it("editing a loan balance preserves the original statement and records the change", async () => {
     const user = await createUser();
     const loan = await loanService.create(user, {
       name: "Home", type: "home-loan", principalAmount: 100, outstandingAmount: 90, interestRate: 8,
@@ -104,6 +117,7 @@ describe("safe financial writes", () => {
     const updated = await loanService.update(user, loan.id, { outstandingAmount: 75 });
 
     expect(updated.outstandingAmount).toBe(75);
-    expect((await loanSnapshotRepo.findLatest(user, loan.id))?.outstandingAmount).toBe(75);
+    expect((await loanSnapshotRepo.findLatest(user, loan.id))?.outstandingAmount).toBe(90);
+    expect(updated.changes?.[0].outstandingAmount).toBe(75);
   });
 });

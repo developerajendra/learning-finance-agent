@@ -66,6 +66,7 @@ export interface Investment {
   originalAmount?: number; // Original amount in the selected currency (before conversion)
   originalCurrency?: string; // Original currency if different from currency field
   type: "ppf" | "epf" | "nps" | "retirement-other" | "fd" | "mutual-fund" | "stocks" | "bonds" | "other";
+  purpose?: (typeof import("@/shared/schemas/finance").INVESTMENT_PURPOSES)[number] | null;
   assetType?: "fixed" | "liquid"; // Fixed Asset (Property, Gold) or Liquid Asset (others)
   startDate: string;
   endDate?: string; // Optional
@@ -86,7 +87,24 @@ export interface Investment {
   updatedAt: string;
 }
 
+export interface LoanChange {
+  recordedAt: string;
+  previousDate: string;
+  previousBalance: number;
+  previousRate: number;
+  previousEmi: number;
+  outstandingAmount: number;
+  interestRate: number;
+  emiAmount: number;
+  prepayment?: number;
+  note?: string;
+}
+
 export interface Loan {
+  changes?: LoanChange[];
+  balanceWarning?: string;
+  balanceDate?: string;
+
   id: string;
   name: string; // e.g., "House Loan", "Car Loan"
   type: "home-loan" | "car-loan" | "personal-loan" | "education-loan" | "other";
@@ -246,7 +264,7 @@ export interface FinancialSnapshot {
 
   /** Calculated more than a week after the period ended: undated records carry later values */
   isEstimated?: boolean;
-  /** 1 = EPF and PPF/NPS records may sit in liquid assets; 2 = always locked (fixed) */
+  /** 1 = EPF and PPF/NPS records may sit in liquid assets; 2 = always locked (fixed); 3 = PPF follows asset type */
   calcVersion?: number;
   /** Cost basis of market holdings at the period end; null when not measured */
   marketCost?: number | null;

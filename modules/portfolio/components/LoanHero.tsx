@@ -2,6 +2,7 @@
 
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { remainingPayments } from '@/shared/utils/loanSchedule';
 import { cn } from '@/shared/utils/cn';
 import { Loan } from '@/shared/types';
 import { EmptyState, Metric, Panel, PanelHeader } from '@/shared/components/ui';
@@ -34,16 +35,17 @@ export function LoanHero({ loan, year }: { loan: Loan | undefined; year: number 
   }
 
   const latest = snaps[0];
-  const outstanding = latest?.outstandingAmount ?? loan.outstandingAmount;
+  const historical = year != null ? latest : undefined;
+  const outstanding = historical?.outstandingAmount ?? loan.outstandingAmount;
   const repaid = Math.max(0, loan.principalAmount - outstanding);
   const repaidPct = loan.principalAmount > 0 ? (repaid / loan.principalAmount) * 100 : 0;
   const ageDays = latest ? Math.round((Date.now() - new Date(latest.snapshotDate || latest.updatedAt).getTime()) / 864e5) : null;
-  const remaining = latest?.remainingTenureMonths ?? loan.tenureMonths;
-  const rate = latest?.interestRate ?? loan.interestRate;
-  const emi = latest?.emiAmount ?? loan.emiAmount;
+  const rate = historical?.interestRate ?? loan.interestRate;
+  const emi = historical?.emiAmount ?? loan.emiAmount;
+  const remaining = historical?.remainingTenureMonths ?? remainingPayments(outstanding, rate, emi);
   const now = new Date();
   const nextDue = new Date(now.getFullYear(), now.getMonth() + (now.getDate() > (loan.emiDate || 1) ? 1 : 0), Math.min(loan.emiDate || 1, 28));
-  const end = new Date(now.getFullYear(), now.getMonth() + remaining, 1);
+  const end = new Date(historical?.year ?? now.getFullYear(), (historical ? historical.month - 1 : now.getMonth()) + (remaining ?? 0), 1);
   const series = [...snaps].slice(0, year == null ? 8 : 12).reverse();
   const min = Math.min(...series.map((s) => s.outstandingAmount));
   const max = Math.max(...series.map((s) => s.outstandingAmount));
@@ -60,7 +62,7 @@ export function LoanHero({ loan, year }: { loan: Loan | undefined; year: number 
             </div>
             <div className="mt-2 text-[clamp(36px,5vw,60px)] font-bold leading-[1.05] tracking-[-0.035em]">{M(outstanding, 2)}</div>
             <p className="mt-2 text-[15px] text-muted">
-              {latest ? (
+              {latest && (historical || loan.outstandingSource === 'statement') ? (
                 <>
                   Outstanding as of the {monthShort(latest.month)} {latest.year} snapshot
                   {year == null && (
@@ -71,7 +73,7 @@ export function LoanHero({ loan, year }: { loan: Loan | undefined; year: number 
                   )}
                 </>
               ) : (
-                <>Outstanding as recorded on {fmtDate(loan.updatedAt)}</>
+                <>Outstanding as recorded on {fmtDate(loan.balanceDate ?? loan.updatedAt)}</>
               )}
             </p>
             <div className="mt-6">
@@ -90,12 +92,12 @@ export function LoanHero({ loan, year }: { loan: Loan | undefined; year: number 
           </div>
           <div className="grid grid-cols-2 gap-x-6 gap-y-6 self-start">
             <Metric eyebrow label="Monthly EMI" value={M(emi)} sub={`Next due ${fmtDate(nextDue)}`} />
-            <Metric eyebrow label="Interest rate" value={`${rate}%`} sub={snaps.length > 1 && snaps.every((s) => s.interestRate === rate) ? `Unchanged since ${monthShort(snaps[snaps.length - 1]!.month)}` : 'Latest snapshot'} />
+            <Metric eyebrow label="Interest rate" value={`${rate}%`} sub={snaps.length > 1 && snaps.every((s) => s.interestRate === rate) ? `Unchanged since ${monthShort(snaps[snaps.length - 1]!.month)}` : historical ? 'Latest snapshot' : 'Current terms'} />
             <Metric
               eyebrow
               label="Remaining tenure"
-              value={`${remaining} months`}
-              sub={`${Math.floor(remaining / 12)} yr ${remaining % 12} mo · ends ${end.toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })}`}
+              value={remaining == null ? 'Check EMI' : `${remaining} months`}
+              sub={remaining == null ? 'Interest exceeds payment' : `${Math.floor(remaining / 12)} yr ${remaining % 12} mo · ends ${end.toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })}`}
             />
             <Metric eyebrow label="Interest paid to date" value={latest ? M(latest.interestPaid) : '—'} sub="Lifetime, from latest snapshot" />
           </div>

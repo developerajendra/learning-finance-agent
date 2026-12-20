@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { NW_RANGES } from '@/shared/utils/netWorthHistory';
 import { NetWorthProjection } from './NetWorthProjection';
+import { LoanPanel } from './LoanPanel';
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Wallet, CreditCard } from 'lucide-react';
@@ -92,6 +93,7 @@ export function DashboardModule() {
         <NetWorthPanel trend={trend} />
         <AllocationPanel portfolio={t} view={trend.view} onChange={trend.setView} />
       </div>
+      <LoanPanel portfolio={t} />
       <NetWorthProjection view={trend.view} onChange={trend.setView} portfolio={t} review={valuationNotes.length > 0 || trend.totalsMismatch} />
       <div className="flex flex-wrap items-center gap-4 pb-5 text-sm">
         {overdue && <Link href="/dashboard/details#attention" className="text-warn hover:underline">Review overdue items</Link>}

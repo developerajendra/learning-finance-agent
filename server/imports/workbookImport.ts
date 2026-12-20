@@ -1,7 +1,7 @@
 import "server-only";
 import * as XLSX from "xlsx";
 import type { BankBalance, Investment, Loan, PPFAccount, Property, Transaction, ZerodhaMutualFund, ZerodhaStock } from "@/shared/types";
-import { INVESTMENT_TYPES } from "@/shared/schemas/finance";
+import { INVESTMENT_TYPES, INVESTMENT_PURPOSES } from "@/shared/schemas/finance";
 import { convertFromINR, type Currency } from "@/shared/utils/currency";
 import { importPortfolio, type PortfolioImportResult } from "@/server/imports/portfolioImport";
 import { loadStocks, loadMutualFunds, saveStocks, saveMutualFunds } from "@/server/finance/portfolio/service";
@@ -103,6 +103,7 @@ export function parsePortfolioWorkbook(wb: XLSX.WorkBook) {
       return {
         name: str(r["Name"]),
         type: pick(r["Type"], INVESTMENT_TYPES, "other"),
+        purpose: INVESTMENT_PURPOSES.find(p => p.toLowerCase() === str(r["Purpose"]).toLowerCase()),
         assetType: (pick(r["Asset Type"], ["fixed", "liquid", ""] as const, "") || undefined) as Investment["assetType"],
         amount: amountInr,
         currency: ccy,

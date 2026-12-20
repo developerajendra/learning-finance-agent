@@ -58,17 +58,22 @@ export function buildCashEvents(
   // Loan EMIs
   for (const loan of input.loans) {
     if (loan.status !== 'active' || !loan.emiAmount) continue;
+    let balance = loan.outstandingAmount;
     const end = loan.endDate ? localDate(loan.endDate) : null;
     const day = Math.max(loan.emiDate || 1, 1);
     for (let i = 0; i <= months; i++) {
       const d = occurrence(today, i, day);
       if (d < today || d > horizon || d < localDate(loan.startDate) || (end && d > end)) continue;
+      if (balance <= 0) break;
+      const due = balance * (1 + (loan.interestRate || 0) / 1200);
+      const payment = Math.min(loan.emiAmount, due);
+      balance = due - payment;
       upcoming.push({
         id: `emi-${loan.id}-${ymd(d)}`,
         date: ymd(d),
         title: `${loan.name} EMI`,
         sub: `${loan.interestRate}% · ${loan.type.replace('-', ' ')}`,
-        amount: -loan.emiAmount,
+        amount: -Math.round(payment * 100) / 100,
         href: '/portfolio/loans',
       });
     }

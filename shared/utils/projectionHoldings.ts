@@ -35,7 +35,9 @@ export function projectionHoldings(t: ReturnType<typeof usePortfolioTotals>, dir
     if (i.status === 'closed' || i.type === 'fd') continue;
     const row: Exposure = { key: 'investments', type: 'other', fixed: isLockedInvestment(i),
       amount: getInvestmentValueAtDate(i, today), name: i.name, investment: i };
-    if (i.type === 'epf' || i.type === 'ppf' || i.type === 'nps' || i.type === 'retirement-other') {
+    if (i.type === 'ppf') {
+      row.type = 'ppf';
+    } else if (i.type === 'epf' || i.type === 'nps' || i.type === 'retirement-other') {
       row.key = 'pf';
       row.type = i.type === 'retirement-other' ? 'other' : i.type;
     } else if (i.type === 'stocks' || i.type === 'mutual-fund') {

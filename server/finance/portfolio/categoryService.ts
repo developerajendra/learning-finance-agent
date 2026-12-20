@@ -7,8 +7,9 @@ import {
 import type { PortfolioCategory } from "@/shared/types";
 import { ValidationError, NotFoundError, newId, parseInput } from "@/server/finance/common";
 
-export function listCategories(userId: string): Promise<PortfolioCategory[]> {
-  return categoryRepo.findByUserId(userId);
+export async function listCategories(userId: string): Promise<PortfolioCategory[]> {
+  const categories = await categoryRepo.findByUserId(userId);
+  return categories.filter(c => c.href !== "/portfolio/receivables");
 }
 
 export function getCategory(userId: string, id: string): Promise<PortfolioCategory | null> {

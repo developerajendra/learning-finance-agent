@@ -11,6 +11,7 @@ import { DataTable } from '@/shared/components/DataTable';
 import { useMoney, fmtDate } from '@/shared/hooks/useMoney';
 import { BarsPanel, DonutPanel, toSlices } from './ClassCharts';
 import { LoanForm } from './LoanForm';
+import { LoanAdjustment } from './LoanAdjustment';
 import { LoanHero } from './LoanHero';
 import { LoanAnalyticsModule, fetchLoanSnapshots } from './LoanAnalyticsModule';
 import { RowActions } from './RowActions';
@@ -71,6 +72,7 @@ export function LoansPageBody() {
         </div>
       )}
       <LoanHero loan={loan} year={year === 'all' ? null : Number(year)} />
+      {loan && year === 'all' && <LoanAdjustment key={loan.id} loan={loan} />}
       <LoanAnalyticsModule loanId={loan?.id ?? null} year={year === 'all' ? null : Number(year)} />
       <div className="mt-6">
         <LoansDetailView mode={mode} setMode={setMode} />

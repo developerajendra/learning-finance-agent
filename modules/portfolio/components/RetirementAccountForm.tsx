@@ -1,5 +1,7 @@
 'use client';
 
+import { PurposeSelect } from './PurposeSelect';
+
 import { useState } from 'react';
 import type { Investment } from '@/shared/types';
 import type { RETIREMENT_INVESTMENT_TYPES } from '@/shared/schemas/finance';
@@ -42,6 +44,7 @@ export function RetirementAccountForm({
 }) {
   const initialType = (RETIREMENT_TYPE_OPTIONS.find((o) => o.value === investment?.type)?.value ?? 'nps') as RetirementType;
   const [type, setType] = useState<RetirementType>(initialType);
+  const [purpose, setPurpose] = useState<Investment['purpose']>(investment?.purpose);
   const [name, setName] = useState(investment?.name ?? RETIREMENT_TYPE_OPTIONS[0].defaultName);
   const [amount, setAmount] = useState(investment ? String(investment.amount) : '');
   const [startDate, setStartDate] = useState(investment?.startDate?.split('T')[0] ?? today());
@@ -69,6 +72,7 @@ export function RetirementAccountForm({
       id: investment?.id || `${type}-${Date.now()}`,
       name: name.trim() || option.label,
       type,
+      purpose,
       amount: principal,
       currency: 'INR',
       originalAmount: principal,
@@ -102,6 +106,8 @@ export function RetirementAccountForm({
           <label className={labelCls}>Account name *</label>
           <input type="text" required value={name} onChange={(e) => setName(e.target.value)} placeholder={option.defaultName || 'e.g. Superannuation'} className={field} />
         </div>
+
+        <PurposeSelect value={purpose} onChange={setPurpose} />
 
         <div>
           <label className={labelCls}>Current balance (₹) *</label>

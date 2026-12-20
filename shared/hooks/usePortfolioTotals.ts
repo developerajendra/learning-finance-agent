@@ -95,11 +95,8 @@ export function usePortfolioTotals() {
       pf: retirement, recv: 0, fd: fixedValue(fixedDeposits),
       investments: fixedValue(otherInvestments), stocks: fixedValue(manualMarket),
     };
-    const ppf = fixedValue(otherInvestments.filter(i => i.type === 'ppf'));
     const composition = (fixed: boolean) => classes.map(({ key, label, value }) => ({
-      key, label, value: fixed
-        ? fixedByClass[key] + (key === 'pf' ? ppf : key === 'investments' ? -ppf : 0)
-        : value - fixedByClass[key],
+      key, label, value: fixed ? fixedByClass[key] : value - fixedByClass[key],
     })).filter(row => Math.abs(row.value) >= 0.005).sort((a, b) => b.value - a.value);
     const byKey = Object.fromEntries(classes.map((c) => [c.key, c])) as Record<AssetClassKey, AssetClass>;
 

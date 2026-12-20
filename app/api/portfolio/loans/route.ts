@@ -4,7 +4,7 @@ import { paginate } from "@/shared/utils/pagination";
 import { getSession } from "@/server/auth/session";
 import { loanService } from "@/server/finance/loans/service";
 import { errorResponse } from "@/server/http/errors";
-import { getEffectiveOutstandingAmount } from "@/server/finance/loans/loanAnalytics";
+import { resolveCurrentLoans } from "@/server/finance/loans/loanAnalytics";
 
 export async function GET(request: NextRequest) {
   try {
@@ -16,13 +16,7 @@ export async function GET(request: NextRequest) {
 
     const jsonData = await loanService.list(userId);
 
-    const normalizedData = await Promise.all(
-      jsonData.map(async (loan) => ({
-        ...loan,
-        isPublished: loan.isPublished ?? false,
-        outstandingAmount: await getEffectiveOutstandingAmount(userId, loan),
-      }))
-    );
+    const normalizedData = await resolveCurrentLoans(userId, jsonData);
 
     const searchParams = request.nextUrl.searchParams;
     const page = parseInt(searchParams.get("page") || "1");

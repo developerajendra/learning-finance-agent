@@ -161,7 +161,7 @@ export function Sidebar({ onOpenSearch, hidden = false, onToggle }: { onOpenSear
   };
 
   // Portfolio children: the design's "Rich list" — dot · name · compact value · share bar.
-  // Cash & bank · Stocks & funds · Retirement · Properties · Receivables (asset-class order),
+  // Cash & bank · Stocks & funds · Retirement · Properties · Personal Ledger (asset-class order),
   // then Fixed deposits, and Other investments — the catch-all for anything else — at the bottom.
   const classRows = totals.classes;
   const classHrefs = new Set([...totals.classes.map((c) => c.href), '/portfolio/mutual-funds']);
@@ -205,14 +205,12 @@ export function Sidebar({ onOpenSearch, hidden = false, onToggle }: { onOpenSear
         </Link>
       ))}
       {dynamicRows.map((cat) => {
-        const deletable = cat.slug !== 'receivables'; // Don't allow deleting receivables
         return (
           <div key={cat.id} className={cn('nav-item group/item flex items-center rounded-[8px]', isActiveHref(cat.href) && 'nav-item-on')}>
             <Link href={cat.href} onClick={go(cat.href)} className="flex min-w-0 flex-1 items-center gap-2.5 px-2.5 py-2 text-[14px]">
               <TagIcon className="h-3.5 w-3.5 flex-none text-side-muted" strokeWidth={1.75} />
               <span className="truncate">{cat.name}</span>
             </Link>
-            {deletable && (
               <button
                 type="button"
                 onClick={(e) => {
@@ -224,7 +222,6 @@ export function Sidebar({ onOpenSearch, hidden = false, onToggle }: { onOpenSear
                 aria-label={`Delete category ${cat.name}`}>
                 <X className="h-3 w-3" />
               </button>
-            )}
           </div>
         );
       })}

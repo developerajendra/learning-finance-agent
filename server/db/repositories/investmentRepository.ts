@@ -17,6 +17,7 @@ function toAppModel(row: InvestmentRow): Investment {
     originalAmount: row.originalAmount ?? undefined,
     originalCurrency: row.originalCurrency ?? undefined,
     type: row.type as Investment["type"],
+    purpose: (row.purpose as Investment["purpose"]) ?? undefined,
     assetType: (row.assetType as Investment["assetType"]) ?? undefined,
     startDate: row.startDate,
     endDate: row.endDate ?? undefined,

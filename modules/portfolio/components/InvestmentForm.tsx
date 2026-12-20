@@ -1,5 +1,7 @@
 'use client';
 
+import { PurposeSelect } from './PurposeSelect';
+
 import { useState, useMemo, useEffect } from 'react';
 import { Investment } from '@/shared/types';
 import { Save, X, Sparkles } from 'lucide-react';
@@ -46,6 +48,8 @@ export function InvestmentForm({
     return 'liquid';
   };
 
+  // Suggest a classification only until the user has selected or saved one.
+  const [assetTypeChosen, setAssetTypeChosen] = useState(!!investment?.assetType);
   const [formData, setFormData] = useState<Partial<Investment>>(
     investment
       ? {
@@ -157,7 +161,7 @@ export function InvestmentForm({
       }
 
       if (data.formula) {
-        setFormData({ ...formData, ruleFormula: data.formula });
+        setFormData(current => ({ ...current, ruleFormula: data.formula }));
       } else {
         alert('Could not generate formula. Please try again or enter the formula manually.');
       }
@@ -319,6 +323,7 @@ export function InvestmentForm({
     const investmentData: Investment = {
       id: investment?.id || `inv-${Date.now()}`,
       name: formData.name || '',
+      purpose: formData.purpose,
       amount: amountInINR, // Always in INR
       currency: currency,
       originalAmount: originalAmount,
@@ -379,8 +384,7 @@ export function InvestmentForm({
               setFormData({
                 ...formData,
                 name: newName,
-                // Auto-update assetType if name contains "gold"
-                assetType: getDefaultAssetType(newName, formData.type || 'ppf'),
+                assetType: assetTypeChosen ? formData.assetType : getDefaultAssetType(newName, formData.type || 'ppf'),
               });
             }}
             placeholder="e.g., PPF, FD, Mutual Fund"
@@ -401,8 +405,7 @@ export function InvestmentForm({
                 ...formData,
                 type: newType,
                 compoundingMonths: newType === 'fd' ? formData.compoundingMonths ?? DEFAULT_COMPOUNDING_MONTHS : undefined,
-                // Auto-update assetType if name contains "gold"
-                assetType: getDefaultAssetType(formData.name || '', newType),
+                assetType: assetTypeChosen ? formData.assetType : getDefaultAssetType(formData.name || '', newType),
               });
             }}
             className="w-full px-3 py-2 border border-divider rounded-md focus:outline-none focus:ring-2 focus:ring-accent bg-[var(--input-bg)]">
@@ -423,17 +426,17 @@ export function InvestmentForm({
           <select
             required
             value={formData.assetType || 'liquid'}
-            onChange={(e) =>
-              setFormData({
-                ...formData,
-                assetType: e.target.value as 'fixed' | 'liquid',
-              })
-            }
+            onChange={(e) => {
+              setAssetTypeChosen(true);
+              setFormData({ ...formData, assetType: e.target.value as 'fixed' | 'liquid' });
+            }}
             className="w-full px-3 py-2 border border-divider rounded-md focus:outline-none focus:ring-2 focus:ring-accent bg-[var(--input-bg)]">
             <option value="liquid">Liquid Asset</option>
             <option value="fixed">Fixed Asset</option>
           </select>
         </div>
+
+        <PurposeSelect value={formData.purpose} onChange={purpose => setFormData({ ...formData, purpose })} />
 
         <div>
           <label className="block text-sm font-medium text-neutral-800 mb-1">

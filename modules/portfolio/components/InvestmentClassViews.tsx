@@ -9,6 +9,7 @@ import { Button, DetailRow, Drawer, Panel, Tag } from '@/shared/components/ui';
 import { DataTable } from '@/shared/components/DataTable';
 import { useMoney, fmtDate } from '@/shared/hooks/useMoney';
 import { daysUntil, isFixedDeposit, isRetirementInvestment, type AssetClassKey } from '@/shared/hooks/usePortfolioTotals';
+import { isLockedInvestment } from '@/shared/utils/liquidity';
 import { getCurrentInvestmentValue, getMaturityAmount, DEFAULT_COMPOUNDING_MONTHS } from '@/shared/utils/investmentValue';
 import { ClassHeader } from './ClassPages';
 import { BarsPanel, DonutPanel, SERIES_COLORS, toSlices } from './ClassCharts';
@@ -172,7 +173,7 @@ function InvestmentClassPage({
       if (!response.ok) throw new Error('Failed to fetch investments');
       return response.json();
     },
-    refetchOnWindowFocus: false,
+    refetchOnWindowFocus: 'always',
   });
 
   const header = <ClassHeader classKey={classKey} actions={<Button icon={Plus} onClick={() => setMode({ kind: 'add' })}>{addLabel}</Button>} />;
@@ -278,6 +279,8 @@ function InvestmentsTable({
                 </div>
                 <div className="text-[12.5px] text-muted">
                   {typeLabel(i)}
+                  {' · '}{isLockedInvestment(i) ? 'Fixed' : 'Liquid'}
+                  {i.purpose && ` · ${i.purpose}`}
                   {isMarket(i) && ' · counted in Stocks & funds'}
                   {i.status === 'closed' && ' · closed, not counted'}
                 </div>
@@ -393,7 +396,8 @@ function InvestmentsTable({
                 value={<>{M(getMaturityAmount(current)!, 2)}{current.maturityAmount == null && <span className="text-[12.5px] text-muted"> · calculated</span>}</>}
               />
             )}
-            <DetailRow label="Asset type" value={current.assetType === 'fixed' ? 'Fixed' : 'Liquid'} />
+            <DetailRow label="Asset type" value={isLockedInvestment(current) ? 'Fixed' : 'Liquid'} />
+            <DetailRow label="Purpose" value={current.purpose ?? 'Unassigned'} />
             <DetailRow label="Status" value={<Tag tone={statusTone(current.status)}>{statusLabel(current.status)}</Tag>} />
             <DetailRow
               label="Visibility"

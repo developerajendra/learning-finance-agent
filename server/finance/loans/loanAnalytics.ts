@@ -1,5 +1,6 @@
 import * as loanSnapshotRepo from "@/server/db/repositories/loanSnapshotRepository";
-import type { LoanMonthlySnapshot } from "@/shared/types";
+import { currentLoan } from "@/shared/utils/loanSchedule";
+import type { Loan, LoanMonthlySnapshot } from "@/shared/types";
 
 export async function loadLoanSnapshots(userId: string): Promise<LoanMonthlySnapshot[]> {
   return loanSnapshotRepo.findByUserId(userId);
@@ -41,12 +42,9 @@ export async function getLatestLoanSnapshot(
   return loanSnapshotRepo.findLatest(userId, loanId);
 }
 
-export async function getEffectiveOutstandingAmount(
-  userId: string,
-  loan: { id: string; outstandingAmount: number }
-): Promise<number> {
-  const latest = await loanSnapshotRepo.findLatest(userId, loan.id);
-  return latest ? latest.outstandingAmount : loan.outstandingAmount;
+export async function resolveCurrentLoans(userId: string, loans: Loan[]) {
+  const statements = await loadLoanSnapshots(userId);
+  return loans.map(loan => currentLoan(loan, statements));
 }
 
 export async function getAvailableYearsForLoans(userId: string): Promise<number[]> {
@@ -171,7 +169,7 @@ export async function generateMissingMonthlySnapshots(
     };
 
     generated.push(snap);
-    await loanSnapshotRepo.upsert(userId, snap);
+    // Estimates must never become lender statements.
 
     prevOutstanding = newOutstanding;
     prevPrincipalPaid = newPrincipalPaid;

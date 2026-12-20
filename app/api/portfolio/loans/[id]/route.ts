@@ -34,3 +34,13 @@ export async function DELETE(
     return errorResponse(error, "Failed to delete loan");
   }
 }
+
+export async function PATCH(request: NextRequest, { params }: { params: { id: string } }) {
+  try {
+    const session = await getSession();
+    if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json(await loanService.adjust(session.userId, params.id, await request.json()));
+  } catch (error) {
+    return errorResponse(error, "Failed to record loan change");
+  }
+}

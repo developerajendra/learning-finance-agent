@@ -3,6 +3,7 @@
  * app already loads (portfolio snapshot + transactions). No new API calls.
  */
 import type { BankBalance, Investment, Loan, Transaction } from '@/shared/types';
+import { isLockedInvestment } from '@/shared/utils/liquidity';
 import { getCurrentInvestmentValue } from '@/shared/utils/investmentValue';
 
 export interface MonthFlow {
@@ -79,11 +80,13 @@ export function liquidityLadder(input: {
   let d90 = 0;
   let d365 = 0;
   let y5 = 0;
+  let liquidPpf = 0;
   let locked = lockedCash;
   for (const inv of input.deposits) {
     const v = getCurrentInvestmentValue(inv);
     if (inv.type === 'ppf') {
-      locked += v;
+      if (isLockedInvestment(inv)) locked += v;
+      else liquidPpf += v;
       continue;
     }
     const d = daysTo(inv.maturityDate);
@@ -101,7 +104,8 @@ export function liquidityLadder(input: {
     { key: '90d', label: 'Within 90 days', note: 'Deposits maturing + matured payouts pending', value: d90, color: 'var(--lad-3)' },
     { key: 'year', label: 'Within a year', note: 'Deposits maturing in the next 12 months', value: d365, color: 'var(--lad-4)' },
     { key: '5y', label: '1–5 years', note: 'Term deposits and bonds · breakable at a cost', value: y5, color: 'var(--lad-5)' },
-    { key: 'locked', label: 'Locked or illiquid', note: 'Long deposits, EPF/PPF, real estate', value: locked + input.retirement + input.property, color: 'var(--lad-6)' },
+    ...(liquidPpf ? [{ key: 'liquid-ppf', label: 'Liquid PPF', note: 'User classification · withdrawal timing unverified', value: liquidPpf, color: 'var(--c-fund)' }] : []),
+    { key: 'locked', label: 'Locked or illiquid', note: 'Long deposits, fixed PPF, EPF, real estate', value: locked + input.retirement + input.property, color: 'var(--lad-6)' },
     { key: 'uncertain', label: 'Uncertain', note: 'Depends on debtors repaying', value: input.receivables, color: 'var(--lad-7)' },
   ];
 }

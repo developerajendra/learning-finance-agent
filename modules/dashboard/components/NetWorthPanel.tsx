@@ -12,7 +12,7 @@ import { attributeChange } from '@/shared/utils/netWorthAttribution';
 
 /**
  * Liquid = cash you could raise within days (bank balances, market holdings, liquid deposits,
- * receivables). Locked = property, fixed-marked assets, PPF/NPS and EPF.
+ * receivables). Locked = property, fixed-marked assets, NPS and EPF.
  * Loans are not allocated to either, so both are asset values, not net worth.
  */
 export const NW_VIEWS: Record<NwView, { eyebrow: string; series: string; note: string }> = {

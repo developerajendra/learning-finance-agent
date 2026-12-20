@@ -20,6 +20,7 @@ function toAppModel(row: LoanRow): Loan {
     endDate: row.endDate ?? undefined,
     emiAmount: row.emiAmount,
     emiDate: row.emiDate,
+    changes: row.changes ?? undefined,
     tenureMonths: row.tenureMonths,
     description: row.description ?? undefined,
     status: row.status as Loan["status"],

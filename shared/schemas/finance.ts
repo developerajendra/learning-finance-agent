@@ -49,6 +49,7 @@ export const recordIdSchema = z
 
 const tagsSchema = z.preprocess(blankToUndefined, z.array(z.string().trim().max(100)).max(50).optional());
 
+export const INVESTMENT_PURPOSES = ["Retirement", "Education", "Emergency Fund", "Wealth Creation", "Other"] as const;
 export const INVESTMENT_TYPES = ["ppf", "epf", "nps", "retirement-other", "fd", "mutual-fund", "stocks", "bonds", "other"] as const;
 /**
  * Investment types that roll up into the Retirement asset class, alongside EPFO passbook
@@ -66,6 +67,7 @@ export const investmentInputSchema = z.object({
   originalAmount: optionalMoneySchema,
   originalCurrency: optionalString(8),
   type: z.enum(INVESTMENT_TYPES),
+  purpose: z.enum(INVESTMENT_PURPOSES).nullish(),
   assetType: z.preprocess(blankToUndefined, z.enum(ASSET_TYPES).optional()),
   startDate: dateStringSchema,
   endDate: optionalDate,

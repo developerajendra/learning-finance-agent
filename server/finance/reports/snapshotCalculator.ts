@@ -15,7 +15,7 @@ import * as ppfAccountRepo from "@/server/db/repositories/ppfAccountRepository";
 import * as loanSnapshotRepo from "@/server/db/repositories/loanSnapshotRepository";
 import { getInvestmentValueAtDate } from "@/shared/utils/investmentValue";
 import { isSettledReceivable, personalLedgerOutstanding } from "@/shared/utils/receivables";
-import { effectiveLoanStart, loanClosedAt, loanOutstandingAt } from "@/shared/utils/loanSchedule";
+import { currentLoan, effectiveLoanStart, loanClosedAt, loanOutstandingAt } from "@/shared/utils/loanSchedule";
 import { isLockedInvestment, SNAPSHOT_CALC_VERSION } from "@/shared/utils/liquidity";
 import type { BankBalance, FinancialSnapshot } from "@/shared/types";
 
@@ -93,13 +93,16 @@ export async function calculateSnapshotAsOfDate(
 
   // Closed loans still count for the months before they closed
   const filteredLoans = allLoans.filter((l) => {
+    if (periodEnd >= now) return l.isPublished && l.status === "active";
     if (!l.isPublished || effectiveLoanStart(l, loanStatements.filter((st) => st.loanId === l.id)) > asOfDate) return false;
     const closedAt = loanClosedAt(l);
     return !closedAt || closedAt > asOfDate;
   });
 
   const loanOutstandingAmounts = filteredLoans.map(
-    (loan) => loanOutstandingAt(loan, asOfDate, loanStatements.filter((st) => st.loanId === loan.id)).amount
+    (loan) => periodEnd >= now
+      ? currentLoan(loan, loanStatements, now).outstandingAmount
+      : loanOutstandingAt(loan, asOfDate, loanStatements.filter((st) => st.loanId === loan.id)).amount
   );
   const totalLoans = loanOutstandingAmounts.reduce((sum, amount) => sum + amount, 0);
 

@@ -1,5 +1,6 @@
 import type { FinancialSnapshot } from '@/shared/types';
-import { LOCKED_INVESTMENT_TYPES, SNAPSHOT_CALC_VERSION } from '@/shared/utils/liquidity';
+// Preserve the historical estimate for legacy snapshots without individual asset tags.
+const LEGACY_LOCKED_TYPES = ['ppf', 'nps', 'epf', 'retirement-other'] as const;
 
 /**
  * Net worth history for the dashboard card: verified month-end observations from stored
@@ -31,7 +32,7 @@ export interface Valuation {
   netWorth: number;
   /** liquid asset value; null when the snapshot used an older, non-comparable classification */
   liquid: number | null;
-  /** locked-in asset value (fixed-marked assets, PPF/NPS/EPF, property); null as above */
+  /** locked-in asset value (fixed-marked assets, NPS/EPF, property); null as above */
   locked: number | null;
 }
 
@@ -77,7 +78,7 @@ function estimateLegacySplit(s: FinancialSnapshot, v: Valuation) {
   if (!amounts.length || amounts.some(n => !Number.isFinite(n) || n < 0)) return null;
   const b = v.balances;
   const investments = amounts.reduce((sum, n) => sum + n, 0);
-  const retirement = LOCKED_INVESTMENT_TYPES.reduce((sum, key) => sum + (items[key] ?? 0), 0);
+  const retirement = LEGACY_LOCKED_TYPES.reduce((sum, key) => sum + (items[key] ?? 0), 0);
   const fixed = b.property + b.epf + retirement;
   if (Math.abs(s.totalFixedAssets - b.property) > 1 ||
       Math.abs(sumAssets(b) - v.assets) > 1 ||
@@ -103,9 +104,9 @@ function valuationOf(s: FinancialSnapshot): Valuation {
     assets: (s.totalFixedAssets || 0) + (s.totalLiquidAssets || 0),
     liabilities: balances.loans,
     netWorth: s.netWorth,
-    // Older snapshots may count PPF/NPS/EPF as liquid, so their split isn't comparable with today's
-    liquid: (s.calcVersion ?? 1) >= SNAPSHOT_CALC_VERSION ? s.totalLiquidAssets || 0 : null,
-    locked: (s.calcVersion ?? 1) >= SNAPSHOT_CALC_VERSION ? s.totalFixedAssets || 0 : null,
+    // Keep captured splits from version 2 onward, even when a holding is later reclassified.
+    liquid: (s.calcVersion ?? 1) >= 2 ? s.totalLiquidAssets || 0 : null,
+    locked: (s.calcVersion ?? 1) >= 2 ? s.totalFixedAssets || 0 : null,
   };
 }
 

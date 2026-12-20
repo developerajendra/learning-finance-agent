@@ -1,14 +1,11 @@
 import type { Investment } from '@/shared/types';
+import { RETIREMENT_INVESTMENT_TYPES } from '@/shared/schemas/finance';
 
-/**
- * Liquid vs locked-in classification shared by today's totals and stored snapshots.
- * Retirement and lock-in schemes (PPF, NPS, EPF) are locked whatever their asset-type tag says,
- * and EPF passbook balances always count as locked.
- */
-export const LOCKED_INVESTMENT_TYPES = ['ppf', 'nps', 'epf', 'retirement-other'] as const;
-
+/** Retirement accounts stay fixed. A PPF follows its asset tag, defaulting to fixed for untagged legacy records. */
 export const isLockedInvestment = (inv: Pick<Investment, 'assetType' | 'type'>) =>
-  inv.assetType === 'fixed' || (LOCKED_INVESTMENT_TYPES as readonly string[]).includes(inv.type);
+  inv.assetType === 'fixed' ||
+  (inv.type === 'ppf' && inv.assetType !== 'liquid') ||
+  (RETIREMENT_INVESTMENT_TYPES as readonly string[]).includes(inv.type);
 
-/** Snapshots calculated with this classification; older ones may count PPF/NPS/EPF as liquid. */
-export const SNAPSHOT_CALC_VERSION = 2;
+/** Version 2 forced PPF into fixed assets. Version 3 respects its recorded classification. */
+export const SNAPSHOT_CALC_VERSION = 3;

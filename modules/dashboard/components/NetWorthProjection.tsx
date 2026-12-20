@@ -1,5 +1,6 @@
 'use client';
 
+import { CardInfo } from './CardInfo';
 import Link from 'next/link';
 import { useNetWorthHistory } from '@/shared/hooks/useNetWorthHistory';
 import { valueOf } from '@/shared/utils/netWorthHistory';
@@ -77,7 +78,20 @@ export function NetWorthProjection({ portfolio: t, review, view, onChange }: Pro
   return (
     <Panel className="min-w-0">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-[19px] font-semibold">{view === 'all' ? 'Net Worth Projection' : view === 'liquid' ? 'Liquid Asset Projection' : 'Fixed Asset Projection'}</h2>
+        <div className="flex items-center gap-1">
+          <h2 className="text-[19px] font-semibold">{view === 'all' ? 'Net Worth Projection' : view === 'liquid' ? 'Liquid Asset Projection' : 'Fixed Asset Projection'}</h2>
+          <CardInfo label="Projection details">
+            <p>{scenario} · {prefs.real ? 'Inflation-adjusted' : 'Before inflation'}{view !== 'all' && ' · Debt excluded'}</p>
+            <p>{prefs.renew ? `FDs renew at ${prefs.renewalRate}%` : 'FD proceeds move to savings'}</p>
+            {end.payouts > 0 && !prefs.real && <p>{C(end.payouts)} moves to cash at maturity.</p>}
+            {growth && <>
+              <p>Retirement includes {S(growth[scenario][months], { compact: true })} in EPF contributions and interest before inflation. Pension and excluded accounts stay flat.</p>
+              <Link href="/portfolio/provident-fund" className="block text-accent-700">EPF projection ↗</Link>
+            </>}
+            {review && <Link href="/dashboard/details#data-health" className="block text-warn underline">Review starting balances</Link>}
+            {unclassified && <p>Unclassified funds use the Other rate.</p>}
+          </CardInfo>
+        </div>
         <Segmented<NwView> ariaLabel="Projection type" className="seg-sm" value={view} onChange={onChange}
           options={[{ value: 'all', label: 'Net Worth' }, { value: 'liquid', label: 'Liquid' }, { value: 'locked', label: 'Fixed' }]} />
         <ProjectionRange range={range} setRange={setRange} />
@@ -123,21 +137,8 @@ export function NetWorthProjection({ portfolio: t, review, view, onChange }: Pro
               <th className="py-2 text-left">{label}</th><td>{C(now.netWorth)}</td><td>{C(end.netWorth)}</td><td>{S(delta, { compact: true })}</td>
             </tr></tfoot>
           </table>
-          {growth && <p className="mt-2 text-xs text-muted">
-            <Link href="/portfolio/provident-fund" className="font-medium text-accent-700">EPF projection ↗</Link>
-            {' · '}{S(growth[scenario][months], { compact: true })} in new contributions and interest before inflation, included in Retirement.
-            {' '}Opening balances stay as recorded. Pension and excluded accounts receive no growth.
-          </p>}
-          {end.payouts > 0 && <p className="mt-1 text-xs text-muted">{prefs.real ? 'Maturing deposits move to liquid cash.' : `${C(end.payouts)} moves from deposits to liquid cash at maturity.`}</p>}
         </div>
       </div>
-      <div className="mt-3 flex flex-wrap justify-between gap-2 text-xs text-muted">
-        <span>{scenario} · {prefs.real ? 'Inflation-adjusted' : 'Before inflation'} · {prefs.renew ? `FDs renew at ${prefs.renewalRate}%` : 'FD proceeds move to savings'}{view !== 'all' && ' · Debt excluded'}</span>
-        {review && <Link href="/dashboard/details#data-health" className="text-warn hover:underline">Review starting balances →</Link>}
-      </div>
-      {unclassified && <p className="mt-2 text-xs text-warn">
-        Some funds use the Other rate. Review fund classifications under assumptions.
-      </p>}
       <ProjectionEditor {...settings} scenario={scenario} exposures={holdings.rows} />
     </Panel>
   );

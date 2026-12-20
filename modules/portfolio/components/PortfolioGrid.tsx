@@ -407,84 +407,26 @@ export function PortfolioGrid({ defaultTab = 'investment', lockedTab, addRequest
   const handleSave = async (item: PortfolioItem) => {
     setIsSaving(true);
     try {
-      // Manually created items should be published by default (admin is creating them)
-      const itemToSave = { ...item, isPublished: editingId ? item.isPublished : true };
-
-      if (editingId && editingItem) {
-        // Update existing item
-        let endpoint;
-        if (formType === 'bank-balance' || formType === 'receivables') {
-          endpoint = `/api/portfolio/bank-balances/${editingId}`;
-        } else if (formType === 'property') {
-          endpoint = `/api/portfolio/properties/${editingId}`;
-        } else {
-          endpoint = `/api/portfolio/${formType}s/${editingId}`;
-        }
-        const response = await fetch(endpoint, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...itemToSave, id: editingId }),
-        });
-
-        if (response.ok) {
-          setShowForm(false);
-          setEditingId(null);
-          setEditingItem(null);
-          // Refresh the list
-          let refreshEndpoint;
-          if (activeTab === 'bank-balance' || activeTab === 'receivables') {
-            refreshEndpoint = `/api/portfolio/bank-balances`;
-          } else if (activeTab === 'property') {
-            refreshEndpoint = `/api/portfolio/properties`;
-          } else {
-            refreshEndpoint = `/api/portfolio/${activeTab}s`;
-          }
-          const isPublished = viewMode === 'published';
-          const refreshResponse = await fetch(`${refreshEndpoint}?isPublished=${isPublished}`);
-          if (refreshResponse.ok) {
-            const data = await refreshResponse.json();
-            const itemsArray = Array.isArray(data) ? data : data.data || [];
-            setItems(itemsArray);
-          }
-        }
-      } else {
-        // Create new item
-        let endpoint;
-        if (formType === 'bank-balance' || formType === 'receivables') {
-          endpoint = `/api/portfolio/bank-balances`;
-        } else if (formType === 'property') {
-          endpoint = `/api/portfolio/properties`;
-        } else {
-          endpoint = `/api/portfolio/${formType}s`;
-        }
-        const response = await fetch(endpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(itemToSave),
-        });
-
-        if (response.ok) {
-          setShowForm(false);
-          // Refresh the list
-          let refreshEndpoint;
-          if (activeTab === 'bank-balance' || activeTab === 'receivables') {
-            refreshEndpoint = `/api/portfolio/bank-balances`;
-          } else if (activeTab === 'property') {
-            refreshEndpoint = `/api/portfolio/properties`;
-          } else {
-            refreshEndpoint = `/api/portfolio/${activeTab}s`;
-          }
-          const isPublished = viewMode === 'published';
-          const refreshResponse = await fetch(`${refreshEndpoint}?isPublished=${isPublished}`);
-          if (refreshResponse.ok) {
-            const data = await refreshResponse.json();
-            const itemsArray = Array.isArray(data) ? data : data.data || [];
-            setItems(itemsArray);
-          }
-        }
-      }
+      const resource = formType === 'bank-balance' || formType === 'receivables'
+        ? 'bank-balances' : formType === 'property' ? 'properties' : `${formType}s`;
+      const updating = editingId && editingItem;
+      const response = await fetch(`/api/portfolio/${resource}${updating ? '/' + editingId : ''}`, {
+        method: updating ? 'PUT' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(updating ? { ...item, id: editingId } : { ...item, isPublished: true }),
+      });
+      if (!response.ok) throw new Error('Failed to save item');
+      setShowForm(false);
+      setEditingId(null);
+      setEditingItem(null);
+      await Promise.all([
+        fetchItems(),
+        queryClient.invalidateQueries({ queryKey: ['portfolio-snapshot'] }),
+        queryClient.invalidateQueries({ queryKey: [resource] }),
+      ]);
     } catch (error) {
       console.error('Error saving item:', error);
+      setToast({ message: 'Could not save changes. Please try again.', type: 'error' });
     } finally {
       setIsSaving(false);
     }

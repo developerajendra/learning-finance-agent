@@ -70,6 +70,7 @@ export const investments = sqliteTable("investments", {
   originalCurrency: text("original_currency"),
   type: text("type").notNull(),
   assetType: text("asset_type"),
+  purpose: text("purpose"),
   startDate: text("start_date").notNull(),
   endDate: text("end_date"),
   maturityDate: text("maturity_date"),
@@ -107,6 +108,7 @@ export const loans = sqliteTable("loans", {
   endDate: text("end_date"),
   emiAmount: real("emi_amount").notNull(),
   emiDate: integer("emi_date").notNull(),
+  changes: text("changes", { mode: "json" }).$type<import("@/shared/types").LoanChange[]>(),
   tenureMonths: integer("tenure_months").notNull(),
   description: text("description"),
   status: text("status").notNull().default("active"),
@@ -255,7 +257,7 @@ export const financialSnapshots = sqliteTable("financial_snapshots", {
   // Calculated more than a week after the period ended, so undated records (holdings, balances,
   // EPF, property values) carry later values rather than period-end ones
   isEstimated: integer("is_estimated", { mode: "boolean" }).notNull().default(false),
-  // 1 = EPF and PPF/NPS records may sit in liquid assets; 2 = they are always locked (fixed)
+  // 1 = EPF and PPF/NPS records may sit in liquid assets; 2 = always fixed; 3 = PPF follows asset type
   calcVersion: integer("calc_version").notNull().default(1),
   // Cost basis of market holdings (average price × quantity); null when not measured at period end
   marketCost: real("market_cost"),

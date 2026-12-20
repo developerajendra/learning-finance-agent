@@ -19,7 +19,7 @@ describe("financial snapshots", () => {
     const user = await createUser();
     const cur = await captureSnapshot(user, thisYear, thisMonth);
     expect(cur.isEstimated).toBe(false);
-    expect(cur.calcVersion).toBe(2);
+    expect(cur.calcVersion).toBe(3);
     const old = await captureSnapshot(user, past.getFullYear(), past.getMonth() + 1);
     expect(old.isEstimated).toBe(true);
     expect(old.marketCost).toBeNull();
@@ -62,7 +62,7 @@ describe("financial snapshots", () => {
     await expect(db.insert(financialSnapshots).values({ ...dup, userId: user, month: dup.month ?? null })).rejects.toThrow();
   });
 
-  it("counts PPF as locked even when tagged liquid, and closed loans before they closed", async () => {
+  it("respects PPF liquidity and counts closed loans before they closed", async () => {
     const user = await createUser();
     await createInvestment(user, { name: "PPF", amount: 50_000, type: "ppf", assetType: "liquid", startDate: "2020-01-01" });
     const start = new Date(past.getFullYear(), past.getMonth() - 6, 1).toISOString().slice(0, 10);
@@ -72,8 +72,8 @@ describe("financial snapshots", () => {
       startDate: start, endDate: closedOn, emiAmount: 20_000, emiDate: 5, tenureMonths: 30, status: "closed",
     });
     const s = await captureSnapshot(user, past.getFullYear(), past.getMonth() + 1);
-    expect(s.totalFixedAssets).toBeCloseTo(50_000);
-    expect(s.totalLiquidAssets).toBeCloseTo(0);
+    expect(s.totalFixedAssets).toBeCloseTo(0);
+    expect(s.totalLiquidAssets).toBeCloseTo(50_000);
     expect(s.totalLoans).toBeGreaterThan(0);
     const cur = await captureSnapshot(user, thisYear, thisMonth);
     expect(cur.totalLoans).toBe(0);

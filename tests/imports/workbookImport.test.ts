@@ -18,9 +18,9 @@ function sampleWorkbook() {
   const add = (name: string, rows: unknown[][]) => XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), name);
   add("Summary", [["Category", "Amount (₹)"], ["Bank Balances", 1]]);
   add("Investments", [
-    ["Name", "Type", "Asset Type", "Amount (₹)", "Currency", "Interest Rate (%)", "Status", "Start Date", "Maturity Date", "Maturity Amount (₹)", "Rule", "Description", "Tags"],
+    ["Name", "Type", "Asset Type", "Amount (₹)", "Currency", "Interest Rate (%)", "Status", "Start Date", "Maturity Date", "Maturity Amount (₹)", "Rule", "Description", "Tags", "Purpose"],
     ["Nepal FD", "fd", "", 625000, "NPR", "", "active", serial("2022-01-01"), serial("2034-01-01"), 3125000, "5x in 12 years", "", ""],
-    ["PPF Account", "ppf", "liquid", 1400000, "INR", 7.5, "active", serial("2026-01-07"), "", 0, "", "", ""],
+    ["PPF Account", "ppf", "liquid", 1400000, "INR", 7.5, "active", serial("2026-01-07"), "", 0, "", "", "", "Education"],
   ]);
   add("Bank Balances & Personal Ledger", [
     ["Bank Name", "Account Number", "Account Type", "Balance (₹)", "Currency", "Interest Rate (%)", "Status", "Last Updated", "Issue Date", "Due Date", "Description", "Tags"],
@@ -116,6 +116,7 @@ describe("Portfolio workbook import", () => {
     const b = await loadPortfolio(target);
     const sum = (xs: number[]) => xs.reduce((s, x) => s + x, 0);
     expect(sum(b.bankBalances.map((x) => x.balance))).toBeCloseTo(sum(a.bankBalances.map((x) => x.balance)), 2);
+    expect(b.investments.find(i => i.type === "ppf")?.purpose).toBe("Education");
     expect(sum(b.investments.map(getCurrentInvestmentValue))).toBeCloseTo(sum(a.investments.map(getCurrentInvestmentValue)), 0);
     expect(b.loans.map((l) => l.outstandingAmount)).toEqual(a.loans.map((l) => l.outstandingAmount));
     expect(b.transactions).toHaveLength(a.transactions.length);

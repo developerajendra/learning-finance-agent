@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import type { Investment, Loan, Property, BankBalance, PPFAccount } from '@/shared/types';
 import { getCurrentInvestmentValue } from '@/shared/utils/investmentValue';
-import { isPersonalLedgerPayable, isSettledReceivable, personalLedgerOutstanding } from '@/shared/utils/receivables';
+import { isPersonalLedgerPayable, isSettledReceivable, receivableExpected } from '@/shared/utils/receivables';
 import { isLockedInvestment } from '@/shared/utils/liquidity';
 
 export interface PortfolioSnapshot {
@@ -30,6 +30,8 @@ const EMPTY: never[] = [];
 export function usePortfolioData() {
   const { data, isLoading, isError } = useQuery<PortfolioSnapshot>({
     queryKey: ['portfolio-snapshot'],
+    // Edits in a different tab do not invalidate this tab's query cache.
+    refetchOnWindowFocus: 'always',
     queryFn: async () => {
       const response = await fetch('/api/portfolio/snapshot');
       if (!response.ok) throw new Error('Failed to fetch portfolio snapshot');
@@ -101,19 +103,7 @@ export function usePortfolioData() {
     () =>
       bankBalances
         .filter((bb: any) => bb.tags?.includes('receivable'))
-        .reduce((sum, bb: any) => {
-          const principal = personalLedgerOutstanding(bb);
-          if (bb.interestRate && bb.issueDate) {
-            const interestRate = bb.interestRate / 100;
-            const issueDate = new Date(bb.issueDate);
-            const dueDate = bb.dueDate ? new Date(bb.dueDate) : new Date();
-            const daysDiff = Math.max(0, Math.floor((dueDate.getTime() - issueDate.getTime()) / (1000 * 60 * 60 * 24)));
-            const years = daysDiff / 365;
-            const interestAmount = principal * interestRate * years;
-            return sum + (principal + interestAmount);
-          }
-          return sum + principal;
-        }, 0),
+        .reduce((sum, bb) => sum + receivableExpected(bb).total, 0),
     [bankBalances]
   );
 
@@ -148,7 +138,7 @@ export function usePortfolioData() {
     () =>
       bankBalances
         .filter(isPersonalLedgerPayable)
-        .reduce((sum, bb) => sum + personalLedgerOutstanding(bb), 0),
+        .reduce((sum, bb) => sum + receivableExpected(bb).total, 0),
     [bankBalances]
   );
 
@@ -182,17 +172,7 @@ export function usePortfolioData() {
         })
         .reduce((sum, bb: any) => {
           if (bb.tags?.includes('receivable')) {
-            const principal = personalLedgerOutstanding(bb);
-            if (bb.interestRate && bb.issueDate) {
-              const interestRate = bb.interestRate / 100;
-              const issueDate = new Date(bb.issueDate);
-              const dueDate = bb.dueDate ? new Date(bb.dueDate) : new Date();
-              const daysDiff = Math.max(0, Math.floor((dueDate.getTime() - issueDate.getTime()) / (1000 * 60 * 60 * 24)));
-              const years = daysDiff / 365;
-              const interestAmount = principal * interestRate * years;
-              return sum + (principal + interestAmount);
-            }
-            return sum + principal;
+            return sum + receivableExpected(bb).total;
           }
           return sum + (bb.balance || 0);
         }, 0),

@@ -178,7 +178,7 @@ export async function buildPortfolioWorkbook(userId: string): Promise<Buffer> {
   XLSX.utils.book_append_sheet(
     wb,
     sheet(
-      ["Name", "Type", "Asset Type", "Amount (₹)", "Current Value (₹)", "Currency", "Interest Rate (%)", "Compounding (Months)", "Status", "Published", "Start Date", "Maturity Date", "Maturity Amount (₹)", "Rule", "Description", "Tags"],
+      ["Name", "Type", "Asset Type", "Amount (₹)", "Current Value (₹)", "Currency", "Interest Rate (%)", "Compounding (Months)", "Status", "Published", "Start Date", "Maturity Date", "Maturity Amount (₹)", "Rule", "Description", "Tags", "Purpose"],
       investments.map((i) => [
         i.name,
         i.type,
@@ -196,6 +196,7 @@ export async function buildPortfolioWorkbook(userId: string): Promise<Buffer> {
         i.ruleLabel ?? "",
         i.description ?? "",
         (i.tags ?? []).join(", "),
+        i.purpose ?? "",
       ]),
       [10, 11],
     ),

@@ -1,7 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { LoanMonthlySnapshot, Loan } from '@/shared/types';
 import { formatIndianNumber } from '@/shared/utils/currency';
 import {
@@ -46,7 +45,7 @@ const FULL_MONTHS = [
   'December',
 ];
 
-const PAYMENT_DAY = 4; // Loan EMI is paid on the 4th of every month
+
 
 /** Loads every loan snapshot across all years, latest first (shared by the loan hero). */
 export async function fetchLoanSnapshots(): Promise<{ snapshots: Array<{ snapshot: LoanMonthlySnapshot; growth: any }> }> {
@@ -88,33 +87,6 @@ export async function fetchLoanSnapshots(): Promise<{ snapshots: Array<{ snapsho
 export function LoanAnalyticsModule({ loanId = null, year = null }: { loanId?: string | null; year?: number | null } = {}) {
   const currentYear = new Date().getFullYear();
   const currentMonth = new Date().getMonth() + 1;
-  const dayOfMonth = new Date().getDate();
-  const shouldAutoUpdate = dayOfMonth >= PAYMENT_DAY;
-  const queryClient = useQueryClient();
-  const autoUpdateRan = useRef(false);
-
-  // Auto-update: generate missing monthly snapshots when date >= 4th
-  useEffect(() => {
-    if (!shouldAutoUpdate || autoUpdateRan.current) return;
-    autoUpdateRan.current = true;
-
-    const run = async () => {
-      try {
-        console.log('[LoanAnalytics] Auto-updating missing monthly snapshots...');
-        const res = await fetch('/api/loans/auto-update', { method: 'POST' });
-        if (!res.ok) return;
-        const data = await res.json();
-        if (data.generated > 0) {
-          console.log(`[LoanAnalytics] Generated ${data.generated} snapshot(s), refreshing...`);
-          queryClient.invalidateQueries({ queryKey: ['loan-analytics-snapshots'] });
-        }
-      } catch {
-        // Silently ignore - this is a best-effort background update
-      }
-    };
-    run();
-  }, [shouldAutoUpdate, queryClient]);
-
   // Fetch loans to get loan names
   const { data: loansData } = useQuery<Loan[]>({
     queryKey: ['loans'],
@@ -159,23 +131,8 @@ export function LoanAnalyticsModule({ loanId = null, year = null }: { loanId?: s
     return monthB - monthA;
   });
 
-  // Calculate year totals
-  const yearTotals = snapshots.reduce(
-    (acc, item) => {
-      acc.totalOutstanding += item.snapshot.outstandingAmount;
-      acc.totalPrincipalPaid += item.snapshot.principalPaid;
-      acc.totalInterestPaid += item.snapshot.interestPaid;
-      return acc;
-    },
-    {
-      totalOutstanding: 0,
-      totalPrincipalPaid: 0,
-      totalInterestPaid: 0,
-    },
-  );
-
-  const avgOutstanding =
-    snapshots.length > 0 ? yearTotals.totalOutstanding / snapshots.length : 0;
+  // Lender fields are cumulative. Adding them across months double-counts repayments.
+  const latest = snapshots[0]?.snapshot;
 
   if (isLoading) {
     return (
@@ -203,7 +160,7 @@ export function LoanAnalyticsModule({ loanId = null, year = null }: { loanId?: s
             <div className="flex items-center gap-4">
               <div className="text-right">
                 <p className="eyebrow">
-                  Latest Outstanding
+                  Statement outstanding
                 </p>
                 <p className="text-xl font-bold text-ink mt-1">
                   {formatIndianNumber(
@@ -214,19 +171,19 @@ export function LoanAnalyticsModule({ loanId = null, year = null }: { loanId?: s
               <div className="w-px h-12 bg-divider"></div>
               <div className="text-right">
                 <p className="eyebrow">
-                  Total Principal Paid
+                  Statement principal paid
                 </p>
                 <p className="text-xl font-bold text-ink mt-1">
-                  {formatIndianNumber(yearTotals.totalPrincipalPaid)}
+                  {formatIndianNumber(latest?.principalPaid ?? 0)}
                 </p>
               </div>
               <div className="w-px h-12 bg-divider"></div>
               <div className="text-right">
                 <p className="eyebrow">
-                  Total Interest Paid
+                  Statement interest paid
                 </p>
                 <p className="text-xl font-bold text-ink mt-1">
-                  {formatIndianNumber(yearTotals.totalInterestPaid)}
+                  {formatIndianNumber(latest?.interestPaid ?? 0)}
                 </p>
               </div>
             </div>

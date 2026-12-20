@@ -43,7 +43,7 @@ export async function POST(request: NextRequest) {
 
     const allSnapshots = await loadLoanSnapshots(userId);
     let totalGenerated = 0;
-    const generatedDetails: Array<{ loanId: string; loanName: string; year: number; month: number }> = [];
+    const generatedDetails: Array<{ loanId: string; loanName: string; year: number; month: number; outstandingAmount: number }> = [];
 
     for (const loan of loans) {
       // Get all snapshots for this loan, sorted chronologically
@@ -86,6 +86,7 @@ export async function POST(request: NextRequest) {
           loanName: loan.name || loan.id,
           year: g.year,
           month: g.month,
+          outstandingAmount: g.outstandingAmount,
         });
       }
     }
@@ -95,9 +96,10 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       success: true,
       generated: totalGenerated,
+      previewOnly: true,
       details: generatedDetails,
       message: totalGenerated > 0
-        ? `Generated ${totalGenerated} estimated monthly snapshot(s) for current period.`
+        ? `Generated ${totalGenerated} estimated monthly snapshot(s) for preview only. No balances saved.`
         : 'All loans are up to date for the current month.',
     });
   } catch (error: any) {

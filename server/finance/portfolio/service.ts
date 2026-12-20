@@ -9,6 +9,7 @@ import * as mutualFundRepo from "@/server/db/repositories/mutualFundRepository";
 import type { ZerodhaMutualFund, ZerodhaStock } from "@/shared/types";
 import { ValidationError } from "@/server/finance/common";
 import { setInvestmentPublished } from "@/server/finance/investments/service";
+import { resolveCurrentLoans } from "@/server/finance/loans/loanAnalytics";
 import { loanService } from "@/server/finance/loans/service";
 import { propertyService } from "@/server/finance/properties/service";
 import { bankBalanceService } from "@/server/finance/accounts/service";
@@ -22,7 +23,7 @@ export async function loadPortfolio(userId: string) {
     bankBalanceRepo.findByUserId(userId),
     transactionRepo.findByUserId(userId),
   ]);
-  return { investments, loans, properties, bankBalances, transactions };
+  return { investments, loans: await resolveCurrentLoans(userId, loans), properties, bankBalances, transactions };
 }
 
 export type PublishableType = "investment" | "loan" | "property" | "bank-balance";
