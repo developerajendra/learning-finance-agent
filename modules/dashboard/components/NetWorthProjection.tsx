@@ -14,7 +14,7 @@ import { fmtDate, useMoney } from '@/shared/hooks/useMoney';
 import type { AssetClassKey, usePortfolioTotals } from '@/shared/hooks/usePortfolioTotals';
 import { horizons, projectWealth } from '@/shared/utils/netWorthProjection';
 import { scenarios, type Scenario } from '@/shared/schemas/projections';
-import { projectionHoldings } from '@/shared/utils/projectionHoldings';
+import { wealthInputs } from '@/shared/utils/wealthInputs';
 import { ProjectionEditor } from './ProjectionEditor';
 import { useProjectionSettings } from './useProjectionSettings';
 
@@ -36,16 +36,10 @@ export function NetWorthProjection({ portfolio: t, review, view, onChange }: Pro
   if (t.isError) return <Panel>Portfolio unavailable. Refresh to retry the projection.</Panel>;
 
   const label = { all: 'Net worth', liquid: 'Liquid assets', locked: 'Fixed assets' }[view];
-  const parts = view === 'all' ? [...t.composition.liquid, ...t.composition.locked] : t.composition[view];
-  const balances = Object.fromEntries(t.classes.map(c => [c.key,
-    parts.reduce((sum, p) => p.key === c.key ? sum + p.value : sum, 0),
-  ])) as Record<AssetClassKey, number>;
   const today = new Date();
-  const holdings = projectionHoldings(t, t.fundDirectory ?? {}, today);
   const months = horizons[range];
-  const growth = hasPassbooks ? epfGrowth(t.ppfAccounts, plans.data ?? {}, monthKey(today), months) : undefined;
-  const input = { epfGrowth: growth, view, today, balances, deposits: t.fixedDeposits, loans: t.activeLoans,
-    payables: t.totalPayables, preferences: prefs, ...holdings };
+  const input = wealthInputs(t, view, today, months, prefs, plans.data ?? {});
+  const { balances, epfGrowth: growth } = input;
   const estimates: Record<string, number> = {};
   const history: Record<string, number> = {};
   for (const observation of observations) {
@@ -69,7 +63,7 @@ export function NetWorthProjection({ portfolio: t, review, view, onChange }: Pro
   const now = points[0];
   const end = points[steps];
   const delta = end.netWorth - now.netWorth;
-  const unclassified = holdings.rows.some(r => r.fundId && (prefs.fundTypes[r.fundId] ?? r.type) === 'other');
+  const unclassified = input.rows.some(r => r.fundId && (prefs.fundTypes[r.fundId] ?? r.type) === 'other');
   const rows: { key: AssetClassKey | 'debt'; label: string; current: number; future: number }[] = t.classes.map(c => ({ key: c.key, label: c.label, current: balances[c.key], future: end.values[c.key] }))
     .filter(r => Math.max(Math.abs(r.current), Math.abs(r.future)) >= 0.5)
     .sort((a, b) => b.current - a.current);
@@ -139,7 +133,7 @@ export function NetWorthProjection({ portfolio: t, review, view, onChange }: Pro
           </table>
         </div>
       </div>
-      <ProjectionEditor {...settings} scenario={scenario} exposures={holdings.rows} />
+      <ProjectionEditor {...settings} scenario={scenario} exposures={input.rows} />
     </Panel>
   );
 }

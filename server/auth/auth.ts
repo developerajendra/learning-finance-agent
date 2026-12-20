@@ -9,11 +9,23 @@ import bcrypt from "bcryptjs";
 import { devAuthBypass } from "@/config/server";
 
 const devBypass = devAuthBypass();
+const googleClientId =
+  process.env.GMAIL_CLIENT_ID ??
+  process.env.AUTH_GOOGLE_ID ??
+  process.env.GOOGLE_CLIENT_ID ??
+  "";
+const googleClientSecret =
+  process.env.GMAIL_CLIENT_SECRET ??
+  process.env.AUTH_GOOGLE_SECRET ??
+  process.env.GOOGLE_CLIENT_SECRET ??
+  "";
+const authSecret = process.env.AUTH_SECRET ?? process.env.NEXTAUTH_SECRET;
 if (devBypass.enabled) {
   console.warn(`[Auth] DEV_AUTH_BYPASS is ON — sign-in skips the password and uses ${devBypass.email}. Never enable outside local development.`);
 }
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
+  secret: authSecret,
   trustHost: true,
   debug: process.env.NODE_ENV !== "production",
   logger: {
@@ -37,8 +49,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   },
   providers: [
     Google({
-      clientId: process.env.GMAIL_CLIENT_ID ?? "",
-      clientSecret: process.env.GMAIL_CLIENT_SECRET ?? "",
+      clientId: googleClientId,
+      clientSecret: googleClientSecret,
     }),
     Credentials({
       name: "credentials",

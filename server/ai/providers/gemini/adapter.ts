@@ -15,12 +15,18 @@ import type {
   ToolCall,
 } from "@/server/ai/contracts";
 
-function toGeminiContents(messages: ProviderMessage[]): Content[] {
+function toGeminiContents(messages: ProviderMessage[], turns: WeakMap<ToolCall[], Part[]>): Content[] {
   const out: Content[] = [];
   for (const m of messages) {
     if (m.role === "user") {
       out.push({ role: "user", parts: [{ text: m.content }] });
     } else if (m.role === "assistant") {
+      // Gemini 3 requires original function-call parts (including thought signatures) on continuation.
+      const original = m.toolCalls && turns.get(m.toolCalls);
+      if (original) {
+        out.push({ role: "model", parts: original });
+        continue;
+      }
       const parts: Part[] = [];
       if (m.content) parts.push({ text: m.content });
       for (const call of m.toolCalls ?? []) {
@@ -41,6 +47,7 @@ function toGeminiContents(messages: ProviderMessage[]): Content[] {
 
 export function createGeminiProvider(config: { apiKey: string; model: string }): LLMProvider {
   const genAI = new GoogleGenerativeAI(config.apiKey);
+  const turns = new WeakMap<ToolCall[], Part[]>();
 
   return {
     id: "gemini",
@@ -60,7 +67,7 @@ export function createGeminiProvider(config: { apiKey: string; model: string }):
         ...(functionDeclarations?.length ? { tools: [{ functionDeclarations }] } : {}),
         ...(request.maxTokens ? { generationConfig: { maxOutputTokens: request.maxTokens } } : {}),
       });
-      const result = await model.generateContent({ contents: toGeminiContents(request.messages) });
+      const result = await model.generateContent({ contents: toGeminiContents(request.messages, turns) }, { timeout: 30000 });
       const parts = result.response.candidates?.[0]?.content?.parts ?? [];
 
       const text: string[] = [];
@@ -72,6 +79,7 @@ export function createGeminiProvider(config: { apiKey: string; model: string }):
           toolCalls.push({ id: `gemini-${randomUUID()}`, name: part.functionCall.name, input: part.functionCall.args });
         }
       }
+      if (toolCalls.length) turns.set(toolCalls, parts);
       return { text: text.join(""), toolCalls };
     },
   };

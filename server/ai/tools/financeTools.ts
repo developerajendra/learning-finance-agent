@@ -14,9 +14,9 @@ import {
   getFinancialSummary,
   listTransactions,
 } from "@/server/finance/transactions/service";
-import { getPortfolioOverview } from "@/server/finance/reports/overview";
+import { dashboardReader, dashboardTools, isDashboardRead } from "./dashboardReads";
 import { createReceivableOnce } from "@/server/finance/accounts/service";
-import { INVESTMENT_STATUSES, INVESTMENT_TYPES } from "@/shared/schemas/finance";
+import { ASSET_TYPES, INVESTMENT_PURPOSES, INVESTMENT_STATUSES, INVESTMENT_TYPES } from "@/shared/schemas/finance";
 import { formatIndianNumber } from "@/shared/utils/currency";
 
 /**
@@ -25,6 +25,7 @@ import { formatIndianNumber } from "@/shared/utils/currency";
  * verified WhatsApp link.
  */
 export interface ToolContext {
+  dashboard?: ReturnType<typeof dashboardReader>;
   userId: string;
   channel: "web" | "whatsapp";
   /** Source-specific message identity for idempotent writes (WhatsApp message id). */
@@ -59,6 +60,8 @@ const recordTransactionArgs = z.object({
 });
 
 const createInvestmentArgs = z.object({
+  purpose: z.enum(INVESTMENT_PURPOSES).optional(),
+  assetType: z.enum(ASSET_TYPES).optional(),
   name: optionalText,
   amount: optionalNumber,
   investmentType: z.preprocess((v) => (v === "" || v === null ? undefined : v), z.enum(INVESTMENT_TYPES).optional()),
@@ -69,6 +72,8 @@ const createInvestmentArgs = z.object({
 });
 
 const updateInvestmentArgs = z.object({
+  purpose: z.enum(INVESTMENT_PURPOSES).optional(),
+  assetType: z.enum(ASSET_TYPES).optional(),
   investmentName: optionalText,
   amount: optionalNumber,
   interestRate: optionalNumber,
@@ -133,6 +138,8 @@ export const FINANCE_TOOLS: ToolDefinition[] = [
       properties: {
         name: { type: "string", description: "e.g. 'HDFC Fixed Deposit'" },
         amount: { type: "number", description: "Invested amount in INR" },
+        purpose: { type: "string", enum: [...INVESTMENT_PURPOSES] },
+        assetType: { type: "string", enum: [...ASSET_TYPES] },
         investmentType: { type: "string", enum: [...INVESTMENT_TYPES], description: "fd, ppf, mutual-fund, stocks, bonds or other" },
         startDate: { type: "string", description: "YYYY-MM-DD; omit for today" },
         maturityDate: { type: "string", description: "YYYY-MM-DD" },
@@ -147,6 +154,8 @@ export const FINANCE_TOOLS: ToolDefinition[] = [
     parameters: {
       type: "object",
       properties: {
+        purpose: { type: "string", enum: [...INVESTMENT_PURPOSES] },
+        assetType: { type: "string", enum: [...ASSET_TYPES] },
         investmentName: { type: "string", description: "Name of the existing investment" },
         amount: { type: "number" },
         interestRate: { type: "number" },
@@ -173,12 +182,7 @@ export const FINANCE_TOOLS: ToolDefinition[] = [
       },
     },
   },
-  {
-    name: "get_financial_overview",
-    description:
-      "Get verified totals of the user's published portfolio (investments, loans, properties, bank balances, holdings, net worth). Use for questions about totals or net worth.",
-    parameters: { type: "object", properties: {} },
-  },
+  ...dashboardTools,
   {
     name: "get_transaction_summary",
     description: "Get verified income/expense totals and category breakdown for a date range, plus the latest transactions.",
@@ -232,6 +236,7 @@ export async function executeTool(
   options: { collected?: Record<string, unknown>; writeIndex?: number } = {}
 ): Promise<ToolOutcome> {
   try {
+    if (isDashboardRead(name)) return (ctx.dashboard ?? dashboardReader(ctx.userId, new Date())).query(name, rawInput ?? {});
     switch (name) {
       case "record_transaction": {
         const parsed = recordTransactionArgs.safeParse(rawInput ?? {});
@@ -260,7 +265,7 @@ export async function executeTool(
         const kind = transaction.type === "credit" ? "Income" : "Expense";
         return {
           kind: "result",
-          content: JSON.stringify({ saved: true, alreadyRecorded: !created, transaction }),
+          content: JSON.stringify({ saved: true, alreadyRecorded: !created, amount: transaction.amount, date: transaction.date }),
           record: { type: "transaction", id: transaction.id, created },
           confirmation: `${kind} recorded: ${rs(transaction.amount)} for ${transaction.description} on ${transaction.date.slice(0, 10)} (${transaction.category}).`,
         };
@@ -277,6 +282,8 @@ export async function executeTool(
           name: (args.name as string) ?? `New ${type.toUpperCase()}`,
           amount: args.amount,
           type,
+          purpose: args.purpose,
+          assetType: args.assetType,
           startDate: (args.startDate as string) ?? ctx.today,
           maturityDate: args.maturityDate,
           interestRate: args.interestRate,
@@ -294,7 +301,7 @@ export async function executeTool(
           : { investment: await createInvestment(ctx.userId, input, { isPublished: false }), created: true };
         return {
           kind: "result",
-          content: JSON.stringify({ saved: true, draft: true, alreadyRecorded: !created, investment }),
+          content: JSON.stringify({ saved: true, draft: true, alreadyRecorded: !created, name: investment.name, amount: investment.amount }),
           record: { type: "investment", id: investment.id, created },
           confirmation:
             `Draft investment saved: ${investment.name} — ${rs(investment.amount)} (${investment.type}), start ${investment.startDate.slice(0, 10)}` +
@@ -326,7 +333,7 @@ export async function executeTool(
         const updated = await updateInvestment(ctx.userId, matches[0].id, patch);
         return {
           kind: "result",
-          content: JSON.stringify({ saved: true, investment: updated }),
+          content: JSON.stringify({ saved: true, name: updated.name, fields: Object.keys(patch) }),
           record: { type: "investment", id: updated.id, created: false },
           confirmation: `Investment updated: ${updated.name} — ${Object.keys(patch).join(", ")} changed.`,
         };
@@ -358,7 +365,7 @@ export async function executeTool(
         );
         return {
           kind: "result",
-          content: JSON.stringify({ saved: true, draft: true, alreadyRecorded: !created, receivable }),
+          content: JSON.stringify({ saved: true, draft: true, alreadyRecorded: !created, amount: receivable.balance }),
           record: { type: "receivable", id: receivable.id, created },
           confirmation:
             `Draft receivable saved: ${rs(receivable.balance)} lent to ${receivable.bankName} on ${issueDate}` +
@@ -366,9 +373,6 @@ export async function executeTool(
             `${receivable.interestRate ? ` @ ${receivable.interestRate}%` : ""}. Review and publish it in Portfolio → Personal Ledger.`,
         };
       }
-
-      case "get_financial_overview":
-        return { kind: "result", content: JSON.stringify(await getPortfolioOverview(ctx.userId)) };
 
       case "get_transaction_summary": {
         const parsed = summaryArgs.safeParse(rawInput ?? {});
@@ -379,7 +383,7 @@ export async function executeTool(
         ]);
         return {
           kind: "result",
-          content: JSON.stringify({ range: parsed.data, summary, latest: recent.slice(0, 10) }),
+          content: JSON.stringify({ range: parsed.data, summary, latest: recent.slice(0, 10).map(({ date, category, type, amount }) => ({ date, category, type, amount })) }),
         };
       }
 

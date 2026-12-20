@@ -21,6 +21,12 @@ function parseProvider(value: string | undefined, name: string): AIProviderId | 
   throw new Error(`${name}="${value}" is not a supported AI provider (${AI_PROVIDERS.join(", ")})`);
 }
 
+// Gemini no longer serves the 2.0 Flash IDs used in older project configurations.
+export function geminiModel(value = process.env.GEMINI_MODEL) {
+  const model = value?.trim();
+  return !model || /^gemini-2\.0-flash(?:-exp)?$/.test(model) ? "gemini-3.1-flash-lite" : model;
+}
+
 export function aiConfig() {
   const env = process.env;
   const defaultProvider = parseProvider(env.AI_PROVIDER, "AI_PROVIDER") ?? "gemini";
@@ -31,8 +37,8 @@ export function aiConfig() {
     jsonProvider: parseProvider(env.AI_JSON_PROVIDER, "AI_JSON_PROVIDER") ?? defaultProvider,
     analysisProvider: parseProvider(env.AI_ANALYSIS_PROVIDER, "AI_ANALYSIS_PROVIDER") ?? defaultProvider,
     gemini: {
-      apiKey: env.AI_CHAT_API_KEY || env.GEMINI_API_KEY || "",
-      model: env.GEMINI_MODEL || "gemini-2.0-flash-exp",
+      apiKey: env.AI_CHAT_API_KEY?.trim() || env.GEMINI_API_KEY?.trim() || "",
+      model: geminiModel(),
     },
     anthropic: {
       // ANTHROPIC_API_KEY is preferred; LLM_API_KEY is accepted as a generic alias.

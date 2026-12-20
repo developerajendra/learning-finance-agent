@@ -1,4 +1,4 @@
-import type { AssetClassKey, usePortfolioTotals } from '@/shared/hooks/usePortfolioTotals';
+import type { AssetClassKey, portfolioTotals } from './portfolioTotals';
 import type { Investment } from '@/shared/types';
 import type { RateKey } from '@/shared/schemas/projections';
 import { classifyFund, type FundDirectory } from './projectionFunds';
@@ -16,7 +16,7 @@ export interface Exposure {
   investment?: Investment;
 }
 
-export function projectionHoldings(t: ReturnType<typeof usePortfolioTotals>, directory: FundDirectory, today: Date) {
+export function projectionHoldings(t: ReturnType<typeof portfolioTotals>, directory: FundDirectory, today: Date) {
   const rows: Exposure[] = [
     // EPFO passbooks use their monthly ledgers. Only manual retirement investments use generic rates.
     { key: 'stocks', type: 'stocks', amount: t.totalStocks, fixed: false },

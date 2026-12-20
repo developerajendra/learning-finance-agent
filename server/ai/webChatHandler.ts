@@ -21,7 +21,7 @@ export async function webChatPOST(request: NextRequest) {
     const body = await request.json();
     const { message, conversationId } = body ?? {};
 
-    if (!message || typeof message !== "string") {
+    if (typeof message !== "string" || !message.trim()) {
       return NextResponse.json({ error: "Message is required" }, { status: 400 });
     }
     if (message.length > MAX_MESSAGE_LENGTH) {
@@ -42,20 +42,14 @@ export async function webChatPOST(request: NextRequest) {
       conversationId: result.conversationId,
       actions: result.actions,
     });
-  } catch (error: any) {
-    if (error instanceof ProviderConfigurationError) {
-      console.error("[Chatbot] AI provider not configured:", error.message);
-      return NextResponse.json({ error: error.message }, { status: 503 });
-    }
-    // Provider SDKs expose the upstream HTTP status; 401/403 means bad credentials.
-    if (error?.status === 401 || error?.status === 403) {
-      console.error("[Chatbot] AI provider rejected credentials:", error.message);
-      return NextResponse.json(
-        { error: "The AI provider rejected the API key. Check the key configured for the chat provider." },
-        { status: 502 }
-      );
-    }
-    console.error("Chatbot API error:", error);
-    return NextResponse.json({ error: "Failed to process message" }, { status: 500 });
+  } catch (error) {
+    const status = (error as { status?: number })?.status;
+    const configuration = error instanceof ProviderConfigurationError || status === 401 || status === 403 ||
+      status === 404 || (status === 400 && error instanceof Error && /api.key/i.test(error.message));
+    // SDK errors can contain request data and secrets.
+    console.error("[Chatbot] Request failed", { status, configuration });
+    if (configuration) return NextResponse.json({ error: "Check the assistant provider configuration." }, { status: 503 });
+    if (status === 429) return NextResponse.json({ error: "Assistant rate limit reached." }, { status: 429 });
+    return NextResponse.json({ error: "Could not complete the request." }, { status: 502 });
   }
 }

@@ -50,8 +50,8 @@ export function ChatChart({ chartData }: ChatChartProps) {
               cx="50%"
               cy="50%"
               labelLine={false}
-              label={({ name, percent }) => `${name}: ${(percent * 100).toFixed(0)}%`}
-              outerRadius={80}
+              label={({ percent }) => `${(percent * 100).toFixed(0)}%`}
+              outerRadius="65%"
               fill="#8884d8"
               dataKey={yAxisKey}
             >
@@ -59,7 +59,7 @@ export function ChatChart({ chartData }: ChatChartProps) {
                 <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
               ))}
             </Pie>
-            <Tooltip formatter={(value: number) => `₹${value.toLocaleString()}`} />
+            <Tooltip formatter={(value: number) => `₹${value.toLocaleString("en-IN")}`} />
             <Legend />
           </PieChart>
         ) : type === "bar" ? (
@@ -67,7 +67,7 @@ export function ChatChart({ chartData }: ChatChartProps) {
             <CartesianGrid strokeDasharray="3 3" />
             <XAxis dataKey={xAxisKey} />
             <YAxis />
-            <Tooltip formatter={(value: number) => `₹${value.toLocaleString()}`} />
+            <Tooltip formatter={(value: number) => `₹${value.toLocaleString("en-IN")}`} />
             <Legend />
             {Object.keys(data[0] || {})
               .filter(key => key !== xAxisKey && key !== "name")
@@ -83,7 +83,7 @@ export function ChatChart({ chartData }: ChatChartProps) {
             <CartesianGrid strokeDasharray="3 3" />
             <XAxis dataKey={xAxisKey} />
             <YAxis />
-            <Tooltip formatter={(value: number) => `₹${value.toLocaleString()}`} />
+            <Tooltip formatter={(value: number) => `₹${value.toLocaleString("en-IN")}`} />
             <Legend />
             {Object.keys(data[0] || {})
               .filter(key => key !== xAxisKey && key !== "name")
